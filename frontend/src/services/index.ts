@@ -76,11 +76,11 @@ export const analyticsService = {
 
 export interface AiAgentPayload {
   name: string;
-  description?: string;
+  description?: string | null;
   provider: AiProvider;
   model: string;
   apiKey?: string;
-  systemPrompt?: string;
+  systemPrompt?: string | null;
   welcomeMessage?: string | null;
   communicationStyle?: string | null;
   conversationFlow?: string | null;

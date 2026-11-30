@@ -367,12 +367,13 @@ export function useAgentEditor() {
     }
     const payload: AiAgentPayload = {
       name: form.name.trim(),
-      description: form.description.trim() || undefined,
+      // null (bukan undefined) supaya field yang dikosongkan ikut terkirim dan terhapus di server.
+      description: form.description.trim() || null,
       provider: form.provider,
       model: form.model.trim(),
       temperature: form.temperature,
       maxTokens: form.maxTokens,
-      systemPrompt: form.systemPrompt.trim() || undefined,
+      systemPrompt: form.systemPrompt.trim() || null,
       welcomeMessage: form.welcomeMessage.trim() || null,
       communicationStyle: form.communicationStyle.trim() || null,
       conversationFlow: form.conversationFlow.trim() || null,
