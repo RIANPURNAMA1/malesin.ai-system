@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import {
   Bold, Italic, Strikethrough, Heading2, Heading3, List, ListOrdered,
   Quote, Undo2, Redo2,
@@ -29,9 +30,12 @@ function escapeHtml(text: string): string {
 
 function textToHtml(text: string): string {
   if (!text.trim()) return '';
+  // Satu paragraf per baris (baris kosong = paragraf kosong), cocok dengan
+  // getText({ blockSeparator: '\n' }) sehingga isi tidak berubah saat disimpan/dimuat ulang.
   return text
-    .split(/\n{2,}/)
-    .map(block => `<p>${escapeHtml(block).replace(/\n/g, '<br />')}</p>`)
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(line => `<p>${escapeHtml(line)}</p>`)
     .join('');
 }
 
@@ -82,6 +86,19 @@ export function RichTextEditor({
     ],
     content: textToHtml(value),
     editorProps: {
+      // Paste selalu sebagai teks polos: yang tampil di editor = yang tersimpan.
+      handlePaste: (view, event) => {
+        const text = event.clipboardData?.getData('text/plain');
+        if (text === undefined || text === '') return false;
+        event.preventDefault();
+        const { state } = view;
+        const lines = text.replace(/\r\n?/g, '\n').split('\n');
+        const { schema } = state;
+        const nodes = lines.map(l => schema.nodes.paragraph.create(null, l ? schema.text(l) : undefined));
+        const slice = new Slice(Fragment.from(nodes), 1, 1);
+        view.dispatch(state.tr.replaceSelection(slice).scrollIntoView());
+        return true;
+      },
       attributes: {
         class:
           'tiptap-content min-h-[150px] w-full px-3 py-2.5 text-sm text-gray-900 focus:outline-none ' +

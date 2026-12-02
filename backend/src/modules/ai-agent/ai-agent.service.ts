@@ -29,15 +29,15 @@ export interface AdditionalInstructionInput {
 
 export interface CreateAiAgentDto {
   name: string;
-  description?: string;
+  description?: string | null;
   provider: AiProviderId;
   model: string;
   apiKey: string;
-  systemPrompt?: string;
-  welcomeMessage?: string;
-  communicationStyle?: string;
-  conversationFlow?: string;
-  communicationRules?: string;
+  systemPrompt?: string | null;
+  welcomeMessage?: string | null;
+  communicationStyle?: string | null;
+  conversationFlow?: string | null;
+  communicationRules?: string | null;
   additionalInstructions?: AdditionalInstructionInput[];
   temperature?: number;
   maxTokens?: number;
@@ -184,7 +184,7 @@ const CONVERSATION_ANTI_LOOP_RULES = `Aturan percakapan (WAJIB dipatuhi):
 5. Jangan kembali ke tahap atau alur sebelumnya tanpa alasan. Jika pelanggan sudah memilih program, lanjutkan dari situ.
 6. Jika jawabanmu berpotensi sama dengan jawaban sebelumnya, ubah: lanjutkan ke langkah berikutnya, beri informasi baru, atau tanyakan satu hal yang belum jelas.
 7. Maksimal dua kali klarifikasi. Jika pelanggan tetap tidak jelas atau tidak menjawab pertanyaanmu, tawarkan bantuan admin manusia.
-8. Jangan mengarang informasi (harga, biaya, jadwal, syarat). Jika tidak ada di Knowledge Base, sampaikan bahwa informasi tersebut perlu dikonfirmasi admin.
+8. Jangan mengarang informasi (harga, biaya, jadwal, syarat). Periksa Knowledge Base dengan teliti dulu: jika informasinya ada (biaya, jadwal, lokasi, cara daftar), WAJIB langsung sebutkan secara lengkap, jangan menyuruh pelanggan bertanya ke admin. Hanya jika benar-benar tidak ada, sampaikan bahwa informasi tersebut perlu dikonfirmasi admin.
 9. Jangan menyalin template jawaban berulang kali hanya karena pelanggan membalas singkat seperti "oke", "boleh", atau "siap". Lanjutkan ke langkah berikutnya.`;
 
 function antiRepeatContext(avoidRepeat?: string): string {
@@ -439,9 +439,16 @@ export class AiAgentService {
     let usedKnowledge: string[] = [];
     let matchedKnowledge: string[] = [];
 
+    // Pesan singkat ("Pagelaran", "boleh", "daftar") hampir tidak punya kata kunci, jadi
+    // retrieval ikut memakai beberapa pesan pelanggan sebelumnya agar konteks topiknya terbawa.
+    const retrievalQuery = [
+      ...(params.history ?? []).filter(m => m.role === 'user').slice(-3).map(m => m.content),
+      message,
+    ].join(' ');
+
     if (params.useKnowledge) {
       if (agentId) {
-        const detailed = await knowledgeService.retrieveDetailed(companyId, agentId, message);
+        const detailed = await knowledgeService.retrieveDetailed(companyId, agentId, retrievalQuery, 8);
         // Media hanya ditawarkan untuk knowledge yang benar-benar cocok (skor > 0).
         knowledgeEntries = detailed.map(d => ({
           ...d.entry,
@@ -451,7 +458,7 @@ export class AiAgentService {
         usedKnowledge = detailed.map(d => d.entry.title);
         matchedKnowledge = detailed.filter(d => d.score > 0).map(d => d.entry.title);
       } else {
-        const ranked = knowledgeService.rankDetailed(params.pendingKnowledge ?? [], message);
+        const ranked = knowledgeService.rankDetailed(params.pendingKnowledge ?? [], retrievalQuery, 8);
         knowledgeEntries = ranked.map(r => ({ title: r.entry.title, content: r.entry.content, media: [] }));
         usedKnowledge = ranked.map(r => r.entry.title);
         matchedKnowledge = ranked.filter(r => r.score > 0).map(r => r.entry.title);
