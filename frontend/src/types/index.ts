@@ -266,9 +266,22 @@ export interface AiReplyReview {
   reason: AiWrongReason | null;
   note: string | null;
   correctAnswer: string | null;
-  /** Id entri Q&A di Basis pengetahuan hasil koreksi. */
+  /** Id entri Q&A (atau dokumen instruksi) di Basis pengetahuan hasil koreksi. */
   knowledgeId: string | null;
+  /** qa = jawaban Q&A, instruction = aturan di dokumen instruksi. */
+  target: AiCorrectionTarget | null;
   at: string;
+}
+
+export type AiCorrectionTarget = 'qa' | 'instruction';
+
+export interface AiReplyContextMessage {
+  id: string;
+  direction: 'INBOUND' | 'OUTBOUND';
+  content: string;
+  sentAt: string;
+  fromAi: boolean;
+  isTarget: boolean;
 }
 
 export interface AiReplyItem {
@@ -291,6 +304,7 @@ export interface AiReviewPayload {
   note?: string;
   question?: string;
   correctAnswer?: string;
+  target?: AiCorrectionTarget;
 }
 
 export interface AiAgentVersion {

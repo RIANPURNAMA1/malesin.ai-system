@@ -1,5 +1,6 @@
 import prisma from '../../config/database';
 import { createError } from '../../middlewares/error.middleware';
+import { MAIN_DOC_TITLE } from './ai-agent.service';
 
 /**
  * Evaluasi kualitas jawaban AI per agent. Sumber data: pesan keluar AI
@@ -45,6 +46,39 @@ export interface ReviewDto {
   question?: string;
   /** Jawaban yang benar. Bila diisi (dan verdict wrong), disimpan sebagai knowledge Q&A. */
   correctAnswer?: string;
+  /**
+   * qa (default) = disimpan sebagai Q&A untuk pertanyaan ini.
+   * instruction = disimpan sebagai aturan di dokumen instruksi utama (bagian "Koreksi dari evaluasi").
+   */
+  target?: CorrectionTarget;
+}
+
+export type CorrectionTarget = 'qa' | 'instruction';
+const CORRECTION_HEADING = '## Koreksi dari evaluasi';
+const MAX_DOC_CHARS = 60_000;
+
+/** Sisipkan / ganti satu baris aturan di bagian "Koreksi dari evaluasi" dokumen instruksi. */
+export function upsertInstructionLine(doc: string, line: string, previousLine?: string | null): string {
+  const lines = doc.split('\n');
+  // Koreksi yang diubah: ganti baris lamanya persis (bukan sekadar substring).
+  const previousAt = previousLine ? lines.indexOf(previousLine) : -1;
+  if (previousAt !== -1) {
+    lines[previousAt] = line;
+    return lines.join('\n');
+  }
+  const headingAt = lines.indexOf(CORRECTION_HEADING);
+  if (headingAt === -1) return [doc.trimEnd(), `${CORRECTION_HEADING}\n${line}`].filter(Boolean).join('\n\n');
+  // Sisipkan setelah baris terakhir yang berisi di bagian ini (sebelum judul berikutnya).
+  let end = lines.findIndex((l, i) => i > headingAt && /^#{1,3} /.test(l));
+  if (end === -1) end = lines.length;
+  let insertAt = end;
+  while (insertAt - 1 > headingAt && !lines[insertAt - 1].trim()) insertAt--;
+  lines.splice(insertAt, 0, line);
+  return lines.join('\n');
+}
+
+export function removeInstructionLine(doc: string, line: string): string {
+  return doc.split('\n').filter(l => l !== line).join('\n');
 }
 
 interface StoredReview {
@@ -55,6 +89,9 @@ interface StoredReview {
   note?: string | null;
   correctAnswer?: string | null;
   knowledgeId?: string | null;
+  target?: CorrectionTarget | null;
+  /** Baris yang ditulis ke dokumen instruksi (untuk diganti saat koreksi diubah). */
+  instructionLine?: string | null;
 }
 
 const TITLE_MAX = 190; // kolom title = VARCHAR(191)
@@ -105,6 +142,7 @@ function toItem(r: CollectedReply, contactName: string | null) {
           note: r.review.note ?? null,
           correctAnswer: r.review.correctAnswer ?? null,
           knowledgeId: r.review.knowledgeId ?? null,
+          target: r.review.target ?? (r.review.knowledgeId ? 'qa' : null),
           at: r.review.at,
         }
       : null,
@@ -342,13 +380,50 @@ class AiEvaluationService {
       throw createError(`Jawaban terlalu panjang (maks ${ANSWER_MAX} karakter)`, 400);
     }
 
+    const target: CorrectionTarget = dto.target === 'instruction' ? 'instruction' : 'qa';
+    const prevTarget: CorrectionTarget | null = previous?.target ?? (previous?.knowledgeId ? 'qa' : null);
     let knowledgeId: string | null = verdict === 'wrong' ? previous?.knowledgeId ?? null : null;
-    if (correctAnswer) {
+    let instructionLine: string | null = verdict === 'wrong' ? previous?.instructionLine ?? null : null;
+
+    // Ganti tujuan (Q&A <-> aturan) atau batal keliru: bersihkan koreksi lama supaya tidak bertentangan.
+    const dropOld = verdict !== 'wrong' || Boolean(correctAnswer && prevTarget && prevTarget !== target);
+    if (dropOld && prevTarget === 'qa' && previous?.knowledgeId) {
+      await prisma.aiKnowledge.deleteMany({ where: { id: previous.knowledgeId, aiAgentId: agentId, companyId } });
+      knowledgeId = null;
+    }
+    if (dropOld && prevTarget === 'instruction' && previous?.instructionLine) {
+      const doc = await this.mainDoc(companyId, agentId);
+      if (doc) {
+        await prisma.aiKnowledge.update({ where: { id: doc.id }, data: { content: removeInstructionLine(doc.content, previous.instructionLine) } });
+      }
+      knowledgeId = null;
+      instructionLine = null;
+    }
+
+    if (correctAnswer && target === 'instruction') {
+      const line = `- ${correctAnswer.replace(/\s*\n\s*/g, ' ')}`;
+      const doc = await this.mainDoc(companyId, agentId);
+      const content = upsertInstructionLine(doc?.content ?? '', line, prevTarget === 'instruction' ? previous?.instructionLine : null);
+      if (content.length > MAX_DOC_CHARS) {
+        throw createError('Dokumen instruksi sudah terlalu panjang. Rapikan dulu di Basis pengetahuan.', 400);
+      }
+      if (doc) {
+        await prisma.aiKnowledge.update({ where: { id: doc.id }, data: { content } });
+        knowledgeId = doc.id;
+      } else {
+        const created = await prisma.aiKnowledge.create({
+          data: { companyId, aiAgentId: agentId, title: MAIN_DOC_TITLE, content },
+          select: { id: true },
+        });
+        knowledgeId = created.id;
+      }
+      instructionLine = line;
+    } else if (correctAnswer) {
       const question = (dto.question?.trim() || aiMeta.q?.trim() || '').replace(/\s+/g, ' ');
       if (!question) throw createError('Pertanyaan wajib diisi supaya jawaban bisa dicari AI', 400);
       const title = question.slice(0, TITLE_MAX);
       const content = `Pertanyaan: ${question}\nJawaban: ${correctAnswer}`;
-      const existing = knowledgeId
+      const existing = knowledgeId && prevTarget !== 'instruction'
         ? await prisma.aiKnowledge.findFirst({ where: { id: knowledgeId, aiAgentId: agentId, companyId }, select: { id: true } })
         : null;
       if (existing) {
@@ -357,11 +432,52 @@ class AiEvaluationService {
         const created = await prisma.aiKnowledge.create({ data: { companyId, aiAgentId: agentId, title, content }, select: { id: true } });
         knowledgeId = created.id;
       }
+      instructionLine = null;
     }
 
-    const aiReview: StoredReview = { at: new Date().toISOString(), by: userId ?? null, verdict, reason, note, correctAnswer, knowledgeId };
+    const aiReview: StoredReview = {
+      at: new Date().toISOString(), by: userId ?? null, verdict, reason, note, correctAnswer, knowledgeId,
+      target: correctAnswer ? target : null, instructionLine,
+    };
     await prisma.message.update({ where: { id: messageId }, data: { metadata: { ...meta, aiReview } as any } });
-    return { messageId, verdict, knowledgeId };
+    return { messageId, verdict, knowledgeId, target: aiReview.target };
+  }
+
+  /** Potongan percakapan di sekitar satu balasan AI, untuk dinilai dengan konteks. */
+  async context(companyId: string, agentId: string, messageId: string) {
+    await this.assertAgent(companyId, agentId);
+    const select = { id: true, conversationId: true, direction: true, content: true, sentAt: true, metadata: true } as const;
+    const message = await prisma.message.findFirst({
+      where: { id: messageId, conversation: { companyId }, metadata: { path: '$.aiAgentId', equals: agentId } },
+      select,
+    });
+    if (!message) throw createError('Pesan AI tidak ditemukan', 404);
+    const [before, after] = await Promise.all([
+      prisma.message.findMany({
+        where: { conversationId: message.conversationId, sentAt: { lt: message.sentAt } },
+        select, orderBy: { sentAt: 'desc' }, take: 10,
+      }),
+      prisma.message.findMany({
+        where: { conversationId: message.conversationId, sentAt: { gt: message.sentAt } },
+        select, orderBy: { sentAt: 'asc' }, take: 4,
+      }),
+    ]);
+    const shape = (m: typeof message) => ({
+      id: m.id,
+      direction: m.direction,
+      content: m.content ?? '',
+      sentAt: m.sentAt.toISOString(),
+      fromAi: Boolean((m.metadata as { aiAgentId?: string } | null)?.aiAgentId),
+      isTarget: m.id === messageId,
+    });
+    return { messages: [...before.reverse(), message, ...after].map(shape) };
+  }
+
+  private async mainDoc(companyId: string, agentId: string) {
+    return prisma.aiKnowledge.findFirst({
+      where: { companyId, aiAgentId: agentId, title: MAIN_DOC_TITLE },
+      select: { id: true, content: true },
+    });
   }
 
   private async contactNames(conversationIds: string[]) {

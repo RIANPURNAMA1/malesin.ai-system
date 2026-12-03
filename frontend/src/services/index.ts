@@ -1,5 +1,5 @@
 import api from './api';
-import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict } from '../types';
+import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage } from '../types';
 
 export const messageService = {
   list: (conversationId: string, page = 1, limit = 50) =>
@@ -113,6 +113,12 @@ export interface AiTestResponsePayload {
   knowledge?: { title: string; content: string }[];
   /** Riwayat chat uji sebelumnya agar AI ingat konteks (mis. data diri). */
   history?: { role: 'user' | 'assistant'; content: string }[];
+  /** Koreksi yang sedang diuji (belum disimpan). */
+  extraKnowledge?: { title: string; content: string }[];
+  /** Knowledge yang diabaikan saat uji (versi lama koreksi). */
+  excludeKnowledgeId?: string;
+  /** Minta AI menyusun ulang jawaban yang keliru. */
+  correction?: { wrongAnswer: string; reason?: string; note?: string; mode?: 'answer' | 'rule' };
 }
 
 export const aiAgentService = {
@@ -135,6 +141,8 @@ export const aiAgentService = {
   versions: (id: string) => api.get<ApiResponse<AiAgentVersion[]>>(`/ai-agents/${id}/versions`).then(r => r.data.data),
   evaluationReplies: (id: string, params: { days: number; filter: AiReplyFilter; search?: string; limit?: number }) =>
     api.get<ApiResponse<{ total: number; items: AiReplyItem[] }>>(`/ai-agents/${id}/evaluation/replies`, { params }).then(r => r.data.data),
+  evaluationContext: (id: string, messageId: string) =>
+    api.get<ApiResponse<{ messages: AiReplyContextMessage[] }>>(`/ai-agents/${id}/evaluation/replies/${messageId}/context`).then(r => r.data.data),
   /** Nilai jawaban AI; verdict 'wrong' + correctAnswer → disimpan ke Basis pengetahuan sebagai Q&A. */
   reviewReply: (id: string, messageId: string, payload: AiReviewPayload = { verdict: 'ignored' }) =>
     api.post<ApiResponse<{ messageId: string; verdict: AiReviewVerdict; knowledgeId: string | null }>>(

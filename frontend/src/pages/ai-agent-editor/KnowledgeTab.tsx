@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import {
   BookOpen, Plus, Trash2, Image, Loader2, Upload, X, Save, Globe, FileText, HelpCircle,
-  Package, Folder, Pencil, ChevronLeft, ChevronRight,
+  Package, Folder, Pencil, ChevronLeft, ChevronRight, MessageSquare, Sparkles, AlertTriangle,
 } from 'lucide-react';
+import MediaTextarea from './MediaTextarea';
+import { TEXTAREA_CLS } from './constants';
 import InsertMediaModal from './InsertMediaModal';
 import { AiMediaTrigger } from '../../types';
 import { RichTextEditor, Spinner } from '../../components/ui/index';
@@ -12,6 +14,8 @@ import { KbSource } from './types';
 import type { AgentEditor } from './useAgentEditor';
 
 type View = KbSource | 'media';
+/** Sama dengan MAX_MAIN_DOC_CHARS di backend: di atas batas ini dokumen kembali dipotong per bagian. */
+const MAX_DOC_CHARS = 60_000;
 const TABS: { id: View; label: string }[] = [...KB_SOURCES, { id: 'media', label: 'Media' }];
 
 const TAB_ICON: Record<string, typeof Globe> = {
@@ -22,6 +26,29 @@ const TAB_ICON: Record<string, typeof Globe> = {
   product: Package,
   media: Image,
 };
+
+/** Kerangka awal dokumen: satu tempat untuk perilaku dan pengetahuan AI CS. */
+const DOC_SKELETON = `## Peran
+Kamu adalah CS *[nama bisnis]* bernama [nama CS]. Tugasmu menjawab pertanyaan calon pelanggan dan mengarahkan mereka sampai mendaftar/membeli.
+
+## Gaya bicara
+- Ramah, singkat, pakai sapaan "Kak".
+- Maksimal 3-4 kalimat per balasan, boleh pakai emoji secukupnya.
+
+## Alur percakapan
+1. Tanyakan kebutuhan pelanggan dulu.
+2. Jelaskan program yang sesuai, lalu tawarkan pendaftaran.
+
+## Aturan
+- Jangan mengarang harga/jadwal di luar dokumen ini.
+- Jika pelanggan minta bicara dengan admin, sampaikan admin akan segera membalas.
+
+## Pengetahuan
+### Daftar program & harga
+...
+
+### Template rincian biaya (kirim persis)
+...`;
 
 const INPUT =
   'w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20';
@@ -48,6 +75,7 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
     kbFields, setKbFields, kbFiles, setKbFiles, kbBusy, kbDrag, setKbDrag, addKbFiles, handleAddKnowledge,
     kbDoc, updateKbDoc, kbDocKey, setKbDocKey, kbDocDirty, saveDocMutation,
     loadingKnowledge, displayKnowledge, handleDeleteKnowledge,
+    form, set, legacyBehavior, migrateLegacyMutation,
     mbTitle, setMbTitle, mbUrl, setMbUrl, mbCaption, setMbCaption, mbDesc, setMbDesc,
     mbKeywords, setMbKeywords, mbTrigger, setMbTrigger, loadingMedia, displayMedia,
     addMediaMutation, handleAddMedia, handleDeleteMedia,
@@ -152,6 +180,27 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
       {/* Teks: bar dokumen + editor besar */}
       {view === 'text' && (
         <>
+          {isEdit && legacyBehavior && (
+            <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center">
+              <AlertTriangle className="h-5 w-5 flex-shrink-0 text-amber-500" />
+              <div className="min-w-0 flex-1 text-sm text-amber-800">
+                <p className="font-semibold">Agent ini masih punya instruksi lama dari System Prompt / Perilaku AI</p>
+                <p className="mt-0.5 text-xs">
+                  Instruksi itu masih dipakai AI. Pindahkan ke dokumen di bawah supaya semua instruksi ada di satu tempat.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => migrateLegacyMutation.mutate()}
+                disabled={migrateLegacyMutation.isPending || saveDocMutation.isPending}
+                className={`${BAR_BTN} ${BAR_BTN_ON} flex-shrink-0 disabled:opacity-50`}
+              >
+                {migrateLegacyMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                Pindahkan ke dokumen
+              </button>
+            </div>
+          )}
+
           <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
             {/* Bar dokumen: tambah, tab "Default", panah, Simpan */}
             <div className="flex items-stretch border-b border-gray-200">
@@ -189,8 +238,23 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
 
             {/* Editor */}
             <div className="p-3">
+              <div className="mb-2 rounded-lg bg-primary/5 px-3 py-2 text-xs text-gray-600">
+                Tulis <b>semua</b> instruksi AI CS di sini: peran, gaya bicara, alur, aturan, dan pengetahuan (harga, jadwal, template).
+                Dokumen ini dibaca AI secara utuh setiap kali membalas.
+              </div>
               <div className="mb-2 flex items-center justify-between gap-3 border-b border-gray-100 pb-2">
-                {insertButton}
+                <div className="flex items-center gap-1">
+                  {insertButton}
+                  {!kbDoc.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => { updateKbDoc(DOC_SKELETON); setKbDocKey(k => k + 1); }}
+                      className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-primary transition hover:bg-primary/5"
+                    >
+                      <Sparkles className="h-4 w-4" /> Pakai kerangka instruksi CS
+                    </button>
+                  )}
+                </div>
                 <p className="hidden text-xs text-gray-400 sm:block">
                   Tempel URL gambar agar AI bisa mengirim gambarnya ke chat.
                 </p>
@@ -199,7 +263,8 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
                 key={kbDocKey}
                 value={kbDoc}
                 onChange={updateKbDoc}
-                placeholder="Contoh: Jam operasional kami Senin–Jumat 09.00–17.00. Persyaratan pendaftaran: ..."
+                variant="notion"
+                placeholder="Tulis instruksi dan pengetahuan AI CS di sini, atau tempel dari Notion / Google Docs…"
                 className="!rounded-none !border-0 !ring-0 [&_.tiptap-content]:min-h-[520px]"
               />
               <div className="mt-2 flex items-center justify-between text-xs text-gray-400">
@@ -208,9 +273,28 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
                     ? 'Akan disimpan bersama agent saat klik Buat Agent.'
                     : kbDocDirty ? 'Ada perubahan yang belum disimpan.' : 'Semua perubahan tersimpan.'}
                 </span>
-                <span>{kbDoc.length.toLocaleString('id-ID')} karakter</span>
+                <span className={kbDoc.length > MAX_DOC_CHARS ? 'text-amber-600' : ''}>
+                  {kbDoc.length.toLocaleString('id-ID')} karakter
+                  {kbDoc.length > MAX_DOC_CHARS && ' · terlalu panjang, AI hanya membaca bagian yang relevan'}
+                </span>
               </div>
             </div>
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-5">
+            <h3 className="mb-1 inline-flex items-center gap-2 text-sm font-semibold text-gray-900">
+              <MessageSquare className="h-4 w-4 text-primary" /> Pesan sambutan
+            </h3>
+            <p className="mb-3 text-xs text-gray-500">
+              Dikirim otomatis satu kali saat pelanggan pertama kali chat. Disimpan dengan tombol <b>Simpan</b> di bawah halaman.
+            </p>
+            <MediaTextarea
+              value={form.welcomeMessage}
+              onChange={v => set('welcomeMessage', v)}
+              rows={3}
+              placeholder="Contoh: Halo! 👋 Selamat datang di [Business Name]. Ada yang bisa kami bantu?"
+              className={TEXTAREA_CLS}
+            />
           </section>
           <EntryList kind="legacy" />
         </>

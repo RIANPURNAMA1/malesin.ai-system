@@ -131,7 +131,7 @@ export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
       </section>
 
       {/* Tinjau & koreksi jawaban */}
-      <ReplyReviewSection agentId={agentId} days={days} flagCounts={data?.flagCounts} />
+      <ReplyReviewSection agentId={agentId} days={days} flagCounts={data?.flagCounts} onKnowledgeChanged={ed.reloadDoc} />
 
       {/* Riwayat versi */}
       <section className="glass-card rounded-2xl p-6">

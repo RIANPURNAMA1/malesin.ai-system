@@ -17,6 +17,22 @@ import { normalizeRoutingConfig, decideRouting, ESCALATION_INSTRUCTION, ESCALATI
 /** Batas riwayat chat uji yang dikirim ke AI (cukup untuk konteks, hemat token). */
 const TEST_HISTORY_LIMIT = 20;
 
+/**
+ * Dokumen editor "Teks" di Basis pengetahuan adalah instruksi utama AI CS:
+ * perilaku (peran, gaya, alur, aturan) dan pengetahuannya ditulis di sana.
+ * Dokumen ini dikirim UTUH ke AI, bukan dipotong-potong lewat retrieval,
+ * supaya instruksi perilaku selalu terbaca. Dokumen yang sangat panjang
+ * kembali memakai retrieval per bagian.
+ */
+export const MAIN_DOC_TITLE = 'Pengetahuan Teks';
+const MAX_MAIN_DOC_CHARS = 60_000;
+
+function mainDocContext(doc: string): string {
+  return `Instruksi & knowledge base utama AI CS (WAJIB diikuti). Dokumen ini berisi cara kamu bersikap sebagai CS sekaligus informasi untuk menjawab pelanggan. Ikuti setiap instruksi di dalamnya, dan gunakan informasinya sebagai sumber jawaban:
+
+${doc}`;
+}
+
 export interface AdditionalInstruction {
   id: string;
   content: string;
@@ -73,6 +89,37 @@ export interface TestResponseDto {
   knowledge?: { title: string; content: string }[];
   /** Riwayat chat uji sebelumnya (tanpa pesan terbaru) agar AI ingat konteks. */
   history?: { role: string; content: string }[];
+  /** Koreksi yang sedang diuji (belum disimpan), ditaruh di atas knowledge tersimpan. */
+  extraKnowledge?: { title: string; content: string }[];
+  /** Entri knowledge yang diabaikan saat uji (mis. versi lama koreksi yang sedang diubah). */
+  excludeKnowledgeId?: string;
+  /** Minta AI menyusun ulang jawaban yang dinilai keliru (Saran perbaikan di Evaluasi). */
+  correction?: { wrongAnswer: string; reason?: string; note?: string; mode?: 'answer' | 'rule' };
+}
+
+const WRONG_REASON_LABEL: Record<string, string> = {
+  'wrong-info': 'informasi salah',
+  outdated: 'informasi kedaluwarsa',
+  incomplete: 'jawaban kurang lengkap',
+  'off-topic': 'tidak nyambung dengan pertanyaan',
+  tone: 'gaya bahasa kurang tepat',
+  other: 'lainnya',
+};
+
+function correctionContext(c: NonNullable<TestResponseDto['correction']>): string {
+  const lines = [
+    'MODE PERBAIKAN (dari admin): jawaban AI sebelumnya untuk pesan pelanggan terakhir dinilai KELIRU.',
+    `Jawaban keliru:
+"""
+${c.wrongAnswer.slice(0, 3000)}
+"""`,
+    c.reason ? `Alasan: ${WRONG_REASON_LABEL[c.reason] ?? c.reason}.` : '',
+    c.note?.trim() ? `Catatan admin: ${c.note.trim().slice(0, 1000)}` : '',
+    c.mode === 'rule'
+      ? 'Jangan membalas pelanggan. Tulis SATU aturan singkat (1-2 kalimat, kalimat perintah) untuk dokumen instruksi CS supaya kesalahan ini tidak terulang. Tulis aturannya saja tanpa pembuka.'
+      : 'Susun ulang jawaban yang benar untuk pesan pelanggan terakhir berdasarkan knowledge base dan instruksi. Tulis jawabannya saja, siap dikirim ke pelanggan.',
+  ];
+  return lines.filter(Boolean).join('\n');
 }
 
 export interface AiReplyOptions {
@@ -455,9 +502,10 @@ export class AiAgentService {
       .filter(m => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
       .slice(-TEST_HISTORY_LIMIT)
       .map(m => ({ role: m.role as 'user' | 'assistant', content: m.content.slice(0, 4000) }));
-    const conversationContext = buildConversationStateContext({
-      customerData: extractCustomerData(history, dto.message),
-    });
+    const conversationContext = [
+      buildConversationStateContext({ customerData: extractCustomerData(history, dto.message) }),
+      dto.correction?.wrongAnswer?.trim() ? correctionContext(dto.correction) : '',
+    ].filter(Boolean).join('\n\n');
 
     // Simulasi Aksi AI & routing supaya hasilnya terlihat di "Uji Agent".
     const routing = normalizeRoutingConfig(dto.routingConfig !== undefined ? dto.routingConfig : agent?.routingConfig);
@@ -467,7 +515,8 @@ export class AiAgentService {
 ${text}`.trim();
       return { reply, messages: [{ type: 'text' as const, content: reply }], usedKnowledge: [], matchedKnowledge: [], usedMedia: [], attachments: [] };
     };
-    const decision = decideRouting(routing, dto.message);
+    // Saran perbaikan selalu meminta jawaban AI, bukan simulasi routing.
+    const decision = dto.correction ? ({ kind: 'none' } as const) : decideRouting(routing, dto.message);
     if (decision.kind === 'escalate') {
       const why = decision.reason === 'blocked-topic' ? 'topik dibatasi' : 'pelanggan minta admin';
       return preview(`⚙️ [Eskalasi ke admin — ${why}: "${decision.keyword}". AI dijeda di chat asli.]`, routing.escalation.handoffMessage);
@@ -489,13 +538,21 @@ ${text}`.trim();
       useKnowledge: dto.useKnowledge,
       useMedia: dto.useMedia,
       pendingKnowledge: dto.knowledge,
+      extraKnowledge: Array.isArray(dto.extraKnowledge)
+        ? dto.extraKnowledge
+            .filter(k => typeof k?.title === 'string' && typeof k?.content === 'string' && k.content.trim())
+            .slice(0, 3)
+            .map(k => ({ title: k.title.slice(0, 190), content: k.content.slice(0, 5000) }))
+        : undefined,
+      excludeKnowledgeId: dto.excludeKnowledgeId,
+      avoidRepeat: dto.correction?.wrongAnswer,
       history,
       conversationContext: conversationContext || undefined,
       communicationStyle: dto.communicationStyle !== undefined ? dto.communicationStyle : agent?.communicationStyle,
       conversationFlow: dto.conversationFlow !== undefined ? dto.conversationFlow : agent?.conversationFlow,
       communicationRules: dto.communicationRules !== undefined ? dto.communicationRules : agent?.communicationRules,
       additionalInstructions: dto.additionalInstructions !== undefined ? dto.additionalInstructions : agent?.additionalInstructions,
-      allowEscalation: routing.escalation.enabled && routing.escalation.onAiUnsure,
+      allowEscalation: !dto.correction && routing.escalation.enabled && routing.escalation.onAiUnsure,
     });
     if (generated.escalate) {
       return preview('⚙️ [AI tidak yakin → eskalasi ke admin. AI dijeda di chat asli.]', routing.escalation.handoffMessage);
@@ -548,6 +605,8 @@ ${generated.reply}` } : generated;
     useKnowledge?: boolean;
     useMedia?: boolean;
     pendingKnowledge?: { title: string; content: string }[];
+    extraKnowledge?: { title: string; content: string }[];
+    excludeKnowledgeId?: string;
     pipeline?: string;
     history?: AiChatMessage[];
     conversationContext?: string;
@@ -575,7 +634,8 @@ ${generated.reply}` } : generated;
 
     if (params.useKnowledge) {
       if (agentId) {
-        const detailed = await knowledgeService.retrieveDetailed(companyId, agentId, retrievalQuery, 8);
+        const detailed = (await knowledgeService.retrieveDetailed(companyId, agentId, retrievalQuery, 12))
+          .filter(d => !params.excludeKnowledgeId || d.entry.id !== params.excludeKnowledgeId);
         // Media hanya ditawarkan untuk knowledge yang benar-benar cocok (skor > 0).
         knowledgeEntries = detailed.map(d => ({
           ...d.entry,
@@ -585,11 +645,29 @@ ${generated.reply}` } : generated;
         usedKnowledge = detailed.map(d => d.entry.title);
         matchedKnowledge = detailed.filter(d => d.score > 0).map(d => d.entry.title);
       } else {
-        const ranked = knowledgeService.rankDetailed(params.pendingKnowledge ?? [], retrievalQuery, 8);
+        const ranked = knowledgeService.rankDetailed(params.pendingKnowledge ?? [], retrievalQuery, 12);
         knowledgeEntries = ranked.map(r => ({ title: r.entry.title, content: r.entry.content, media: [] }));
         usedKnowledge = ranked.map(r => r.entry.title);
         matchedKnowledge = ranked.filter(r => r.score > 0).map(r => r.entry.title);
       }
+    }
+
+    // Dokumen utama (editor "Teks") dikirim utuh; potongannya dikeluarkan dari hasil retrieval agar tidak dobel.
+    let mainDoc = '';
+    if (params.useKnowledge) {
+      const doc = agentId
+        ? (await prisma.aiKnowledge.findFirst({ where: { companyId, aiAgentId: agentId, title: MAIN_DOC_TITLE }, select: { content: true } }))?.content
+        : params.pendingKnowledge?.find(k => k.title === MAIN_DOC_TITLE)?.content;
+      if (doc?.trim() && doc.length <= MAX_MAIN_DOC_CHARS) {
+        mainDoc = doc.trim();
+        knowledgeEntries = knowledgeEntries.filter(e => e.title !== MAIN_DOC_TITLE);
+      }
+    }
+    knowledgeEntries = knowledgeEntries.slice(0, 8);
+    if (params.extraKnowledge?.length) {
+      knowledgeEntries = [...params.extraKnowledge.map(k => ({ ...k, media: [] })), ...knowledgeEntries];
+      usedKnowledge = [...params.extraKnowledge.map(k => k.title), ...usedKnowledge];
+      matchedKnowledge = [...params.extraKnowledge.map(k => k.title), ...matchedKnowledge];
     }
 
     const knowledgeContext = knowledgeService.buildContext(knowledgeEntries);
@@ -636,7 +714,7 @@ ${generated.reply}` } : generated;
     });
     // URL gambar yang ditempel di knowledge maupun di Perilaku AI (gaya, alur,
     // aturan, instruksi tambahan) boleh dikirim AI sebagai pesan gambar.
-    const knowledgeImageUrls = new Set([...extractImageUrls(knowledgeContext), ...extractImageUrls(behavior)]);
+    const knowledgeImageUrls = new Set([...extractImageUrls(mainDoc), ...extractImageUrls(knowledgeContext), ...extractImageUrls(behavior)]);
     const imageUrlInstruction = knowledgeImageUrls.size
       ? 'Jika instruksi atau informasi di atas berisi URL gambar (png/jpg/gif/webp) yang relevan dengan pertanyaan pelanggan ' +
         'atau dengan langkah alur percakapan saat ini, sertakan URL tersebut apa adanya pada baris tersendiri di jawabanmu. ' +
@@ -644,6 +722,7 @@ ${generated.reply}` } : generated;
       : '';
     const system = [
       params.systemPrompt,
+      mainDoc ? mainDocContext(mainDoc) : '',
       CONVERSATION_ANTI_LOOP_RULES,
       params.conversationContext,
       behavior,
@@ -740,7 +819,7 @@ ${generated.reply}` } : generated;
       usedMedia: images.map(img => img.title),
       attachments,
       usage: result.usage,
-      fromKnowledgeTemplate: isKnowledgeTemplateReply(reply, knowledgeEntries),
+      fromKnowledgeTemplate: isKnowledgeTemplateReply(reply, mainDoc ? [...knowledgeEntries, { content: mainDoc }] : knowledgeEntries),
     };
   }
 }

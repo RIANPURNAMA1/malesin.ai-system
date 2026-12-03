@@ -2,7 +2,6 @@ import { ArrowLeft, Save, FlaskConical, CheckCircle2, Loader2 } from 'lucide-rea
 import { Spinner } from '../components/ui/index';
 import { Tab } from './ai-agent-editor/types';
 import { useAgentEditor } from './ai-agent-editor/useAgentEditor';
-import BehaviorTab from './ai-agent-editor/BehaviorTab';
 import ConfigTab from './ai-agent-editor/ConfigTab';
 import KnowledgeTab from './ai-agent-editor/KnowledgeTab';
 import TestTab from './ai-agent-editor/TestTab';
@@ -74,9 +73,8 @@ export default function AIAgentEditorPage() {
 
     {/* Body (scroll) */}
     <div className="min-h-0 flex-1 overflow-y-auto bg-gray-50/60">
-      <div className={`mx-auto px-8 py-6 ${tab === 'knowledge' ? 'max-w-none' : tab === 'behavior' ? 'max-w-7xl' : 'max-w-4xl'}`}>
+      <div className={`mx-auto px-8 py-6 ${tab === 'knowledge' ? 'max-w-none' : tab === 'evaluation' ? 'max-w-7xl' : 'max-w-4xl'}`}>
 
-        {tab === 'behavior' && <BehaviorTab ed={ed} />}
         <PlaceholderTabs tab={tab} />
         {tab === 'config' && <ConfigTab ed={ed} />}
         {tab === 'followup' && <FollowUpTab ed={ed} />}

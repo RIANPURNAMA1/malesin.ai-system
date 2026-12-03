@@ -153,18 +153,6 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
         </div>
       </section>
 
-      <section className="glass-card rounded-2xl p-6">
-        <h2 className="text-base font-semibold text-gray-900 mb-1">System Prompt</h2>
-        <p className="text-xs text-gray-500 mb-3">Atur identitas, perilaku, instruksi, dan aturan AI.</p>
-        <textarea
-          value={form.systemPrompt}
-          onChange={e => set('systemPrompt', e.target.value)}
-          rows={7}
-          placeholder="You are a helpful customer service assistant for ..."
-          className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 font-mono focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20 resize-y"
-        />
-      </section>
-
       <section className="glass-card rounded-2xl p-6 flex items-center justify-between">
         <div>
           <h2 className="text-base font-semibold text-gray-900">Status</h2>

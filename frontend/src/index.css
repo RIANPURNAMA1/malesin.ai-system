@@ -76,6 +76,18 @@
     color: #9ca3af;
     pointer-events: none;
   }
+  /* Sel tabel yang sedang diblok. */
+  .tiptap-content .selectedCell {
+    background: rgb(59 130 246 / 0.08);
+  }
+  /* Varian Notion: petunjuk muncul di baris kosong yang sedang aktif. */
+  .tiptap-notion .is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: #9ca3af;
+    pointer-events: none;
+  }
 }
 
 @layer utilities {

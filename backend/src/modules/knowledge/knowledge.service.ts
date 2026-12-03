@@ -73,7 +73,7 @@ const CHUNK_CHARS = 1200;
  * karakter). Paragraf dijaga utuh supaya teks dan URL gambar di bawahnya tetap
  * satu potongan. Entri pendek dikembalikan apa adanya.
  */
-const SECTION_HEADING_RE = /\n(?=[ \t]*\d+(?:\.\d+)+\.?[ \t]+\S)/;
+const SECTION_HEADING_RE = /\n(?=[ \t]*(?:#{1,3}[ \t]+\S|\d+(?:\.\d+)+\.?[ \t]+\S))/;
 
 function splitParagraphs(text: string): string[] {
   return text.split(/\n\s*\n/).flatMap(p =>

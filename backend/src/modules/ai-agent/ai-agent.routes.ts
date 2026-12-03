@@ -40,6 +40,11 @@ router.get('/:id/evaluation/replies', (req: AuthRequest, res, next) => {
     limit: Number(req.query.limit) || 30,
   }).then(data => success(res, data)).catch(next);
 });
+// Potongan chat di sekitar satu balasan AI (untuk menilai dengan konteks).
+router.get('/:id/evaluation/replies/:messageId/context', (req: AuthRequest, res, next) => {
+  aiEvaluationService.context(req.user!.companyId, req.params.id, req.params.messageId)
+    .then(data => success(res, data)).catch(next);
+});
 // Menilai/mengoreksi jawaban AI (koreksi masuk Basis pengetahuan) hanya OWNER/ADMIN.
 router.post('/:id/evaluation/review/:messageId', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
   aiEvaluationService.review(req.user!.companyId, req.params.id, req.params.messageId, req.user!.userId, req.body ?? {})

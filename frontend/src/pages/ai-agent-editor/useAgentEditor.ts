@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Database, Bot, Brain, Settings, Route, Repeat, Plug, Network, ClipboardCheck } from 'lucide-react';
+import { Database, Bot, Settings, Route, Repeat, Plug, Network, ClipboardCheck } from 'lucide-react';
 import { aiAgentService, aiMediaService, knowledgeService, AiAgentPayload } from '../../services/index';
 import { AiAgent, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiAdditionalInstruction } from '../../types';
 import { Tab, ImageDraft, PendingKnowledge, KbSource, FormState, ChatTurn } from './types';
@@ -18,7 +18,7 @@ export function useAgentEditor() {
   const isEdit = Boolean(id && id !== 'new');
   const agentId = isEdit ? (id as string) : undefined;
 
-  const [tab, setTab] = useState<Tab>('behavior');
+  const [tab, setTab] = useState<Tab>('knowledge');
   const [knowledgeView, setKnowledgeView] = useState<'knowledge' | 'media'>('knowledge');
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -128,7 +128,7 @@ export function useAgentEditor() {
   const restoreVersion = (snapshot: Partial<AiAgent>, version: number) => {
     if (!agent) return;
     applyAgent({ ...agent, ...snapshot } as AiAgent);
-    setTab('behavior');
+    setTab('knowledge');
     toast.success(`Konfigurasi versi ${version} dimuat ke form. Klik Simpan untuk menerapkan.`);
   };
 
@@ -188,7 +188,12 @@ export function useAgentEditor() {
   // --- Mutations ---
   const saveMutation = useMutation({
     mutationFn: async (payload: AiAgentPayload) => {
-      if (isEdit) return aiAgentService.update(agentId as string, payload);
+      if (isEdit) {
+        const saved = await aiAgentService.update(agentId as string, payload);
+        // Tombol Simpan bawah juga menyimpan dokumen instruksi supaya cukup satu klik.
+        if (kbDocDirty) await persistDoc();
+        return saved;
+      }
       const saved = await aiAgentService.create(payload);
       if (kbDoc.trim()) await knowledgeService.create(saved.id, { title: KB_TEXT_TITLE, content: kbDoc.trim() });
       // Simpan knowledge (beserta gambarnya) dan media yang diinput sebelum agent dibuat.
@@ -216,6 +221,10 @@ export function useAgentEditor() {
       qc.invalidateQueries({ queryKey: ['ai-agents'] });
       qc.invalidateQueries({ queryKey: ['ai-agent', saved.id] });
       qc.invalidateQueries({ queryKey: ['ai-versions', saved.id] });
+      if (isEdit && kbDocDirty) {
+        qc.invalidateQueries({ queryKey: ['ai-knowledge', saved.id] });
+        setKbDocDirty(false);
+      }
       toast.success(isEdit ? 'Perubahan disimpan' : 'AI Agent berhasil dibuat');
       if (isEdit && form.apiKey.trim()) {
         // Kosongkan kolom supaya keterangan "berakhiran …xxxx" dari server tampil.
@@ -588,8 +597,7 @@ export function useAgentEditor() {
   };
 
   const navItems: { id: Tab; label: string; icon: typeof Bot; hint?: string }[] = [
-    { id: 'behavior', label: 'Perilaku AI', icon: Brain, hint: 'Sambutan, gaya, alur, aturan' },
-    { id: 'knowledge', label: 'Basis pengetahuan', icon: Database, hint: 'Knowledge & gambar' },
+    { id: 'knowledge', label: 'Basis pengetahuan', icon: Database, hint: 'Instruksi & pengetahuan AI' },
     { id: 'routing', label: 'Aksi AI & routing', icon: Route, hint: 'Aksi dan pengalihan' },
     { id: 'config', label: 'Konfigurasi AI', icon: Settings, hint: 'Provider, model, status' },
     { id: 'followup', label: 'Follow-up', icon: Repeat, hint: 'Pesan susulan' },
@@ -644,24 +652,34 @@ export function useAgentEditor() {
     setKbDocDirty(legacyMergeable.length > 0);
   }, [knowledge, isEdit, agentId]);
 
+  /** Muat ulang dokumen Teks dari server (mis. setelah koreksi Evaluasi menambah aturan). */
+  const reloadDoc = () => {
+    if (kbDocDirty) return false;
+    docHydratedFor.current = null;
+    qc.invalidateQueries({ queryKey: ['ai-knowledge', agentId] });
+    return true;
+  };
+
   const updateKbDoc = (value: string) => {
     setKbDoc(value);
     setKbDocDirty(true);
   };
 
+  const persistDoc = async () => {
+    const id = agentId as string;
+    const content = kbDoc.trim();
+    if (docEntry) {
+      if (content) await knowledgeService.update(id, docEntry.id, { title: KB_TEXT_TITLE, content });
+      else await knowledgeService.delete(id, docEntry.id);
+    } else if (content) {
+      await knowledgeService.create(id, { title: KB_TEXT_TITLE, content });
+    }
+    // Isinya sudah masuk ke dokumen Teks, jadi entri lamanya dihapus agar tidak dobel.
+    for (const k of legacyMergeable) await knowledgeService.delete(id, k.id);
+  };
+
   const saveDocMutation = useMutation({
-    mutationFn: async () => {
-      const id = agentId as string;
-      const content = kbDoc.trim();
-      if (docEntry) {
-        if (content) await knowledgeService.update(id, docEntry.id, { title: KB_TEXT_TITLE, content });
-        else await knowledgeService.delete(id, docEntry.id);
-      } else if (content) {
-        await knowledgeService.create(id, { title: KB_TEXT_TITLE, content });
-      }
-      // Isinya sudah masuk ke dokumen Teks, jadi entri lamanya dihapus agar tidak dobel.
-      for (const k of legacyMergeable) await knowledgeService.delete(id, k.id);
-    },
+    mutationFn: persistDoc,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['ai-knowledge', agentId] });
       qc.invalidateQueries({ queryKey: ['ai-agents'] });
@@ -671,7 +689,55 @@ export function useAgentEditor() {
     onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal menyimpan pengetahuan'),
   });
 
+  // --- Instruksi lama (System Prompt + Perilaku AI) dipindah ke dokumen Teks ---
+  const legacyBehavior = useMemo(() => {
+    const parts: string[] = [];
+    const add = (title: string, value: string) => { if (value.trim()) parts.push(`${title}:\n${value.trim()}`); };
+    add('Peran & identitas', form.systemPrompt);
+    add('Gaya komunikasi', form.communicationStyle);
+    add('Alur percakapan', form.conversationFlow);
+    add('Aturan & batasan', form.communicationRules);
+    const extra = form.additionalInstructions.filter(i => i.content.trim());
+    if (extra.length) {
+      parts.push(`Instruksi tambahan:\n${extra
+        .map(i => `- ${i.pipeline?.trim() ? `(khusus pipeline ${i.pipeline.trim()}) ` : ''}${i.content.trim()}`)
+        .join('\n')}`);
+    }
+    return parts.join('\n\n');
+  }, [form.systemPrompt, form.communicationStyle, form.conversationFlow, form.communicationRules, form.additionalInstructions]);
+
+  const migrateLegacyMutation = useMutation({
+    mutationFn: async () => {
+      const merged = [`INSTRUKSI AI CS\n\n${legacyBehavior}`, kbDoc.trim()].filter(Boolean).join('\n\n');
+      setKbDoc(merged);
+      setKbDocKey(k => k + 1);
+      await aiAgentService.update(agentId as string, {
+        systemPrompt: null,
+        communicationStyle: null,
+        conversationFlow: null,
+        communicationRules: null,
+        additionalInstructions: [],
+      } as Partial<AiAgentPayload>);
+      const id = agentId as string;
+      if (docEntry) await knowledgeService.update(id, docEntry.id, { title: KB_TEXT_TITLE, content: merged });
+      else await knowledgeService.create(id, { title: KB_TEXT_TITLE, content: merged });
+      for (const k of legacyMergeable) await knowledgeService.delete(id, k.id);
+    },
+    onSuccess: () => {
+      setForm(f => ({ ...f, systemPrompt: '', communicationStyle: '', conversationFlow: '', communicationRules: '', additionalInstructions: [] }));
+      setKbDocDirty(false);
+      qc.invalidateQueries({ queryKey: ['ai-knowledge', agentId] });
+      qc.invalidateQueries({ queryKey: ['ai-agent', agentId] });
+      qc.invalidateQueries({ queryKey: ['ai-versions', agentId] });
+      toast.success('Instruksi lama dipindahkan ke dokumen Basis pengetahuan');
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal memindahkan instruksi'),
+  });
+
   return {
+    reloadDoc,
+    legacyBehavior,
+    migrateLegacyMutation,
     kbDoc,
     updateKbDoc,
     kbDocKey,
