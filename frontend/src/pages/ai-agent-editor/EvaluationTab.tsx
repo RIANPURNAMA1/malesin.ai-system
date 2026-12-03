@@ -1,23 +1,13 @@
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { BarChart3, AlertTriangle, History, CheckCircle2, MessageSquare, Info, RotateCcw, ExternalLink } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { BarChart3, History, MessageSquare, Info, RotateCcw } from 'lucide-react';
 import type { AgentEditor } from './useAgentEditor';
 import { aiAgentService } from '../../services/index';
 import { Spinner } from '../../components/ui/index';
-import type { AiReplyFlag } from '../../types';
+import ReplyReviewSection from './ReplyReviewSection';
 
 const RANGES = [7, 30, 90];
-
-const FLAG_META: Record<AiReplyFlag, { label: string; hint: string; cls: string }> = {
-  fallback: { label: 'Jawaban "tidak tahu"', hint: 'AI melempar ke admin / menyebut info belum tersedia', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  'no-knowledge': { label: 'Tanpa knowledge', hint: 'Pertanyaan informasi dijawab tanpa Basis pengetahuan yang cocok', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
-  repeated: { label: 'Berulang', hint: 'Jawaban mirip jawaban sebelumnya dan harus disusun ulang', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
-  escalated: { label: 'Dieskalasi', hint: 'Percakapan diserahkan ke admin', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
-  negative: { label: 'Respons negatif', hint: 'Pelanggan membalas dengan nada kecewa/bingung', cls: 'bg-red-50 text-red-700 border-red-200' },
-};
 
 const FIELD_LABEL: Record<string, string> = {
   name: 'Nama', description: 'Deskripsi', provider: 'Provider', model: 'Model', temperature: 'Temperature',
@@ -41,7 +31,6 @@ function Score({ label, value, hint, suffix = '%', tone }: { label: string; valu
 export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
   const { agent, restoreVersion } = ed;
   const agentId = agent?.id;
-  const qc = useQueryClient();
   const [days, setDays] = useState(30);
 
   const { data, isLoading } = useQuery({
@@ -54,12 +43,6 @@ export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
     queryFn: () => aiAgentService.versions(agentId as string),
     enabled: Boolean(agentId),
   });
-  const review = useMutation({
-    mutationFn: (messageId: string) => aiAgentService.reviewReply(agentId as string, messageId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['ai-evaluation', agentId] }),
-    onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal menandai'),
-  });
-
   if (!agentId) {
     return (
       <section className="glass-card rounded-2xl p-6 text-sm text-gray-500">
@@ -100,7 +83,7 @@ export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
           <div className="py-10"><Spinner className="mx-auto h-6 w-6 text-primary" /></div>
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-6">
               <Score label="Skor relevansi" value={data.scores.relevance} tone="good-high"
                 hint="Persentase balasan AI tanpa masalah: bukan jawaban 'tidak tahu', tidak tanpa knowledge untuk pertanyaan info, tidak berulang, dan tidak dibalas negatif." />
               <Score label="Penggunaan knowledge" value={data.scores.knowledgeUsage} tone="good-high"
@@ -111,6 +94,8 @@ export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
                 hint="Persentase balasan AI yang dibalas pelanggan dalam 24 jam." />
               <Score label="Estimasi kepuasan" value={data.scores.satisfaction} tone="good-high"
                 hint={`Perbandingan pesan pelanggan bernada positif (${data.scores.sentiment.positive}) vs negatif (${data.scores.sentiment.negative}) setelah dilayani AI.`} />
+              <Score label="Akurasi (penilaian admin)" value={data.scores.humanAccuracy} tone="good-high"
+                hint={`Dari jawaban yang sudah Anda nilai: ${data.reviews.correct} benar, ${data.reviews.wrong} keliru (${data.reviews.corrected} sudah dikoreksi ke Basis pengetahuan).`} />
             </div>
 
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500">
@@ -145,76 +130,8 @@ export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
         )}
       </section>
 
-      {/* Jawaban yang perlu ditinjau */}
-      <section className="glass-card rounded-2xl p-6">
-        <div className="mb-4 flex items-start gap-3">
-          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-amber-50">
-            <AlertTriangle className="h-5 w-5 text-amber-600" />
-          </div>
-          <div>
-            <h2 className="text-base font-semibold text-gray-900">Jawaban yang perlu diperbaiki</h2>
-            <p className="mt-1 max-w-xl text-sm text-gray-500">
-              Perbaiki lewat Basis pengetahuan atau Perilaku AI, lalu tandai sudah ditinjau.
-            </p>
-          </div>
-        </div>
-
-        {data && (
-          <div className="mb-4 flex flex-wrap gap-2">
-            {(Object.keys(FLAG_META) as AiReplyFlag[]).map(f => (
-              <span key={f} title={FLAG_META[f].hint} className={`rounded-full border px-2.5 py-1 text-xs font-medium ${FLAG_META[f].cls}`}>
-                {FLAG_META[f].label}: {data.flagCounts[f]}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {!data?.flagged.length ? (
-          <p className="flex items-center gap-2 rounded-xl border border-gray-100 bg-gray-50/60 p-4 text-sm text-gray-500">
-            <CheckCircle2 className="h-4 w-4 text-success" /> Tidak ada jawaban yang perlu ditinjau.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {data.flagged.map(item => (
-              <div key={item.messageId} className="rounded-xl border border-gray-200 bg-white p-4">
-                <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                  <span className="font-medium text-gray-700">{item.contactName ?? 'Pelanggan'}</span>
-                  <span>· {new Date(item.sentAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-                  {item.version !== null && <span>· versi {item.version}</span>}
-                  <div className="flex flex-wrap gap-1">
-                    {item.flags.map(f => (
-                      <span key={f} title={FLAG_META[f].hint} className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${FLAG_META[f].cls}`}>{FLAG_META[f].label}</span>
-                    ))}
-                  </div>
-                </div>
-                {item.question && (
-                  <p className="text-sm text-gray-700"><span className="font-medium text-gray-500">Pelanggan: </span>{item.question}</p>
-                )}
-                <p className="mt-1 whitespace-pre-wrap rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-800"><span className="font-medium text-gray-500">AI: </span>{item.answer}</p>
-                {item.customerReply && (
-                  <p className="mt-1 text-sm text-gray-700"><span className="font-medium text-gray-500">Balasan pelanggan: </span>{item.customerReply}</p>
-                )}
-                {item.knowledge.length > 0 && (
-                  <p className="mt-1 text-xs text-gray-400">Knowledge dipakai: {item.knowledge.join(', ')}</p>
-                )}
-                <div className="mt-3 flex gap-2">
-                  <Link to={`/inbox/${item.conversationId}`} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50">
-                    <ExternalLink className="h-3.5 w-3.5" /> Buka chat
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => review.mutate(item.messageId)}
-                    disabled={review.isPending}
-                    className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-50"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Tandai sudah ditinjau
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      {/* Tinjau & koreksi jawaban */}
+      <ReplyReviewSection agentId={agentId} days={days} flagCounts={data?.flagCounts} />
 
       {/* Riwayat versi */}
       <section className="glass-card rounded-2xl p-6">

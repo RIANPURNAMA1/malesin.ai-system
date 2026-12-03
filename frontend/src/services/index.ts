@@ -1,5 +1,5 @@
 import api from './api';
-import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion } from '../types';
+import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict } from '../types';
 
 export const messageService = {
   list: (conversationId: string, page = 1, limit = 50) =>
@@ -133,7 +133,12 @@ export const aiAgentService = {
   evaluation: (id: string, days: number) =>
     api.get<ApiResponse<AiEvaluation>>(`/ai-agents/${id}/evaluation`, { params: { days } }).then(r => r.data.data),
   versions: (id: string) => api.get<ApiResponse<AiAgentVersion[]>>(`/ai-agents/${id}/versions`).then(r => r.data.data),
-  reviewReply: (id: string, messageId: string) => api.post(`/ai-agents/${id}/evaluation/review/${messageId}`),
+  evaluationReplies: (id: string, params: { days: number; filter: AiReplyFilter; search?: string; limit?: number }) =>
+    api.get<ApiResponse<{ total: number; items: AiReplyItem[] }>>(`/ai-agents/${id}/evaluation/replies`, { params }).then(r => r.data.data),
+  /** Nilai jawaban AI; verdict 'wrong' + correctAnswer → disimpan ke Basis pengetahuan sebagai Q&A. */
+  reviewReply: (id: string, messageId: string, payload: AiReviewPayload = { verdict: 'ignored' }) =>
+    api.post<ApiResponse<{ messageId: string; verdict: AiReviewVerdict; knowledgeId: string | null }>>(
+      `/ai-agents/${id}/evaluation/review/${messageId}`, payload).then(r => r.data.data),
 };
 
 /** Upload gambar lepas → link URL publik (untuk ditempel di Knowledge / Pesan Sambutan). */

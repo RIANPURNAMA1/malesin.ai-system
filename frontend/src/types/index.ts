@@ -247,22 +247,50 @@ export interface AiEvaluation {
     responseRate: number | null;
     satisfaction: number | null;
     sentiment: { positive: number; negative: number };
+    /** % jawaban yang dinilai admin "benar" dari semua yang sudah dinilai. */
+    humanAccuracy: number | null;
   };
+  reviews: { correct: number; wrong: number; corrected: number };
   flagCounts: Record<AiReplyFlag, number>;
   daily: { date: string; aiMessages: number; replies: number; flagged: number }[];
   versionStats: { version: number; replies: number; flagged: number; knowledge: number }[];
-  flagged: {
-    messageId: string;
-    conversationId: string;
-    contactName: string | null;
-    sentAt: string;
-    question: string | null;
-    answer: string;
-    customerReply: string | null;
-    knowledge: string[];
-    version: number | null;
-    flags: AiReplyFlag[];
-  }[];
+  flagged: AiReplyItem[];
+}
+
+export type AiReviewVerdict = 'correct' | 'wrong' | 'ignored';
+export type AiWrongReason = 'wrong-info' | 'outdated' | 'incomplete' | 'off-topic' | 'tone' | 'other';
+export type AiReplyFilter = 'flagged' | 'pending' | 'all' | 'wrong' | 'corrected' | 'correct';
+
+export interface AiReplyReview {
+  verdict: AiReviewVerdict;
+  reason: AiWrongReason | null;
+  note: string | null;
+  correctAnswer: string | null;
+  /** Id entri Q&A di Basis pengetahuan hasil koreksi. */
+  knowledgeId: string | null;
+  at: string;
+}
+
+export interface AiReplyItem {
+  messageId: string;
+  conversationId: string;
+  contactName: string | null;
+  sentAt: string;
+  question: string | null;
+  answer: string;
+  customerReply: string | null;
+  knowledge: string[];
+  version: number | null;
+  flags: AiReplyFlag[];
+  review: AiReplyReview | null;
+}
+
+export interface AiReviewPayload {
+  verdict: AiReviewVerdict;
+  reason?: AiWrongReason;
+  note?: string;
+  question?: string;
+  correctAnswer?: string;
 }
 
 export interface AiAgentVersion {

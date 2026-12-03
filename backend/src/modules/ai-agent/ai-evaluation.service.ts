@@ -32,6 +32,35 @@ export const POSITIVE_RE =
 export const NEGATIVE_RE =
   /\b(kecewa|lama banget|lambat|ga ?jelas|gak ?jelas|nggak ?jelas|tidak jelas|bingung|ga nyambung|gak nyambung|tidak nyambung|bodoh|robot|kok gitu|tidak membantu|ga membantu|gak membantu|komplain|marah|parah|jelek|penipu|nipu)\b/i;
 
+export type ReviewVerdict = 'correct' | 'wrong' | 'ignored';
+export type WrongReason = 'wrong-info' | 'outdated' | 'incomplete' | 'off-topic' | 'tone' | 'other';
+const WRONG_REASONS: WrongReason[] = ['wrong-info', 'outdated', 'incomplete', 'off-topic', 'tone', 'other'];
+
+export interface ReviewDto {
+  /** correct = jawaban sudah benar, wrong = keliru, ignored = abaikan (default, perilaku lama). */
+  verdict?: ReviewVerdict;
+  reason?: WrongReason;
+  note?: string;
+  /** Pertanyaan yang akan jadi judul Q&A (default: pertanyaan pelanggan). */
+  question?: string;
+  /** Jawaban yang benar. Bila diisi (dan verdict wrong), disimpan sebagai knowledge Q&A. */
+  correctAnswer?: string;
+}
+
+interface StoredReview {
+  at: string;
+  by: string | null;
+  verdict: ReviewVerdict;
+  reason?: WrongReason | null;
+  note?: string | null;
+  correctAnswer?: string | null;
+  knowledgeId?: string | null;
+}
+
+const TITLE_MAX = 190; // kolom title = VARCHAR(191)
+const ANSWER_MAX = 5000;
+const NOTE_MAX = 1000;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_MESSAGES = 20_000;
 
@@ -55,60 +84,39 @@ export function flagsFor(meta: AiMeta, answer: string, nextCustomerText?: string
 /** Flag yang menurunkan skor relevansi (eskalasi dianggap tindakan wajar). */
 const QUALITY_FLAGS: ReplyFlag[] = ['fallback', 'no-knowledge', 'repeated', 'negative'];
 
+type CollectedReply = Awaited<ReturnType<AiEvaluationService['collect']>>['replies'][number];
+
+function toItem(r: CollectedReply, contactName: string | null) {
+  return {
+    messageId: r.id,
+    conversationId: r.conversationId,
+    contactName,
+    sentAt: r.sentAt.toISOString(),
+    question: r.meta.q ?? null,
+    answer: r.answer,
+    customerReply: r.next?.content ?? null,
+    knowledge: r.meta.kbTitles ?? [],
+    version: r.meta.v ?? null,
+    flags: r.flags,
+    review: r.review
+      ? {
+          verdict: r.review.verdict ?? 'ignored',
+          reason: r.review.reason ?? null,
+          note: r.review.note ?? null,
+          correctAnswer: r.review.correctAnswer ?? null,
+          knowledgeId: r.review.knowledgeId ?? null,
+          at: r.review.at,
+        }
+      : null,
+  };
+}
+
 class AiEvaluationService {
   async overview(companyId: string, agentId: string, days: number) {
     await this.assertAgent(companyId, agentId);
     const range = Math.min(90, Math.max(1, Math.round(days) || 30));
-    const since = new Date(Date.now() - range * DAY_MS);
 
-    const messages = await prisma.message.findMany({
-      where: {
-        direction: 'OUTBOUND',
-        sentAt: { gte: since },
-        conversation: { companyId },
-        metadata: { path: '$.aiAgentId', equals: agentId },
-      },
-      select: { id: true, conversationId: true, content: true, sentAt: true, metadata: true },
-      orderBy: { sentAt: 'asc' },
-      take: MAX_MESSAGES,
-    });
-
-    const conversationIds = [...new Set(messages.map(m => m.conversationId))];
-
-    // Pesan pelanggan di percakapan yang sama (untuk respons & sentimen).
-    const inboundByConv = new Map<string, { content: string; sentAt: Date }[]>();
-    for (let i = 0; i < conversationIds.length; i += 500) {
-      const rows = await prisma.message.findMany({
-        where: { conversationId: { in: conversationIds.slice(i, i + 500) }, direction: 'INBOUND', sentAt: { gte: since } },
-        select: { conversationId: true, content: true, sentAt: true },
-        orderBy: { sentAt: 'asc' },
-      });
-      for (const r of rows) {
-        const list = inboundByConv.get(r.conversationId) ?? [];
-        list.push({ content: r.content ?? '', sentAt: r.sentAt });
-        inboundByConv.set(r.conversationId, list);
-      }
-    }
-    const nextInbound = (conversationId: string, after: Date) =>
-      inboundByConv.get(conversationId)?.find(m => m.sentAt > after && m.sentAt.getTime() - after.getTime() <= DAY_MS) ?? null;
-
-    const replies = messages
-      .map(m => {
-        const metadata = (m.metadata ?? {}) as { ai?: AiMeta; aiReview?: unknown };
-        if (!metadata.ai) return null;
-        const next = nextInbound(m.conversationId, m.sentAt);
-        return {
-          id: m.id,
-          conversationId: m.conversationId,
-          sentAt: m.sentAt,
-          answer: m.content ?? '',
-          meta: metadata.ai,
-          reviewed: Boolean(metadata.aiReview),
-          next,
-          flags: flagsFor(metadata.ai, m.content ?? '', next?.content),
-        };
-      })
-      .filter((r): r is NonNullable<typeof r> => r !== null);
+    const { since, messages, conversationIds, inboundByConv, replies } = await this.collect(companyId, agentId, range);
 
     const quality = (r: (typeof replies)[number]) => r.flags.some(f => QUALITY_FLAGS.includes(f));
     const infoReplies = replies.filter(r => INFO_QUESTION_RE.test(r.meta.q ?? '') && !r.meta.esc && !r.meta.rule);
@@ -161,11 +169,17 @@ class AiEvaluationService {
 
     // Jawaban yang perlu ditinjau (terbaru dulu).
     const flagged = replies.filter(r => !r.reviewed && r.flags.length).reverse().slice(0, 50);
-    const convs = await prisma.conversation.findMany({
-      where: { id: { in: [...new Set(flagged.map(f => f.conversationId))] } },
-      select: { id: true, contact: { select: { name: true } } },
-    });
-    const contactName = new Map(convs.map(c => [c.id, c.contact.name]));
+    const contactName = await this.contactNames(flagged.map(f => f.conversationId));
+
+    // Penilaian manual admin (benar / keliru / sudah dikoreksi).
+    const verdicts = { correct: 0, wrong: 0, corrected: 0 };
+    for (const r of replies) {
+      if (r.review?.verdict === 'correct') verdicts.correct += 1;
+      else if (r.review?.verdict === 'wrong') {
+        verdicts.wrong += 1;
+        if (r.review.knowledgeId) verdicts.corrected += 1;
+      }
+    }
 
     return {
       range: { days: range, since: since.toISOString() },
@@ -182,23 +196,70 @@ class AiEvaluationService {
         responseRate: pct(replies.filter(r => r.next).length, replies.length),
         satisfaction: positive + negative ? pct(positive, positive + negative) : null,
         sentiment: { positive, negative },
+        humanAccuracy: verdicts.correct + verdicts.wrong ? pct(verdicts.correct, verdicts.correct + verdicts.wrong) : null,
       },
+      reviews: verdicts,
       flagCounts,
       daily: [...daily.values()],
       versionStats: [...byVersion.values()].sort((a, b) => b.version - a.version),
-      flagged: flagged.map(r => ({
-        messageId: r.id,
-        conversationId: r.conversationId,
-        contactName: contactName.get(r.conversationId) ?? null,
-        sentAt: r.sentAt.toISOString(),
-        question: r.meta.q ?? null,
-        answer: r.answer,
-        customerReply: r.next?.content ?? null,
-        knowledge: r.meta.kbTitles ?? [],
-        version: r.meta.v ?? null,
-        flags: r.flags,
-      })),
+      flagged: flagged.map(r => toItem(r, contactName.get(r.conversationId) ?? null)),
     };
+  }
+
+  /** Ambil balasan AI + pesan pelanggan sesudahnya untuk satu agent dalam rentang hari. */
+  async collect(companyId: string, agentId: string, range: number) {
+    const since = new Date(Date.now() - range * DAY_MS);
+    const messages = await prisma.message.findMany({
+      where: {
+        direction: 'OUTBOUND',
+        sentAt: { gte: since },
+        conversation: { companyId },
+        metadata: { path: '$.aiAgentId', equals: agentId },
+      },
+      select: { id: true, conversationId: true, content: true, sentAt: true, metadata: true },
+      orderBy: { sentAt: 'asc' },
+      take: MAX_MESSAGES,
+    });
+
+    const conversationIds = [...new Set(messages.map(m => m.conversationId))];
+
+    // Pesan pelanggan di percakapan yang sama (untuk respons & sentimen).
+    const inboundByConv = new Map<string, { content: string; sentAt: Date }[]>();
+    for (let i = 0; i < conversationIds.length; i += 500) {
+      const rows = await prisma.message.findMany({
+        where: { conversationId: { in: conversationIds.slice(i, i + 500) }, direction: 'INBOUND', sentAt: { gte: since } },
+        select: { conversationId: true, content: true, sentAt: true },
+        orderBy: { sentAt: 'asc' },
+      });
+      for (const r of rows) {
+        const list = inboundByConv.get(r.conversationId) ?? [];
+        list.push({ content: r.content ?? '', sentAt: r.sentAt });
+        inboundByConv.set(r.conversationId, list);
+      }
+    }
+    const nextInbound = (conversationId: string, after: Date) =>
+      inboundByConv.get(conversationId)?.find(m => m.sentAt > after && m.sentAt.getTime() - after.getTime() <= DAY_MS) ?? null;
+
+    const replies = messages
+      .map(m => {
+        const metadata = (m.metadata ?? {}) as { ai?: AiMeta; aiReview?: StoredReview };
+        if (!metadata.ai) return null;
+        const next = nextInbound(m.conversationId, m.sentAt);
+        return {
+          id: m.id,
+          conversationId: m.conversationId,
+          sentAt: m.sentAt,
+          answer: m.content ?? '',
+          meta: metadata.ai,
+          review: metadata.aiReview ?? null,
+          reviewed: Boolean(metadata.aiReview),
+          next,
+          flags: flagsFor(metadata.ai, m.content ?? '', next?.content),
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null);
+
+    return { since, messages, conversationIds, inboundByConv, replies };
   }
 
   async versions(companyId: string, agentId: string) {
@@ -221,17 +282,96 @@ class AiEvaluationService {
     }));
   }
 
-  /** Tandai jawaban sudah ditinjau supaya hilang dari daftar "perlu ditinjau". */
-  async review(companyId: string, agentId: string, messageId: string, userId?: string) {
+  /**
+   * Daftar balasan AI untuk ditinjau manual. filter:
+   * flagged (default: ada tanda masalah & belum dinilai), all, pending (belum dinilai),
+   * correct (dinilai benar), wrong (dinilai keliru), corrected (keliru & sudah masuk knowledge).
+   */
+  async replies(companyId: string, agentId: string, opts: { days?: number; filter?: string; search?: string; limit?: number }) {
+    await this.assertAgent(companyId, agentId);
+    const range = Math.min(90, Math.max(1, Math.round(opts.days ?? 30) || 30));
+    const limit = Math.min(100, Math.max(1, Math.round(opts.limit ?? 30) || 30));
+    const filter = opts.filter ?? 'flagged';
+    const search = (opts.search ?? '').trim().toLowerCase();
+    const { replies } = await this.collect(companyId, agentId, range);
+
+    const matches = (r: CollectedReply) => {
+      switch (filter) {
+        case 'all': return true;
+        case 'wrong': return r.review?.verdict === 'wrong';
+        case 'corrected': return r.review?.verdict === 'wrong' && Boolean(r.review.knowledgeId);
+        case 'correct': return r.review?.verdict === 'correct';
+        case 'pending': return !r.reviewed;
+        default: return !r.reviewed && r.flags.length > 0;
+      }
+    };
+    const found = replies
+      .filter(matches)
+      .filter(r => !search || `${r.meta.q ?? ''} ${r.answer}`.toLowerCase().includes(search))
+      .reverse();
+    const page = found.slice(0, limit);
+    const names = await this.contactNames(page.map(r => r.conversationId));
+    return { total: found.length, items: page.map(r => toItem(r, names.get(r.conversationId) ?? null)) };
+  }
+
+  /**
+   * Nilai satu jawaban AI. Bila dinilai keliru dan admin mengisi jawaban yang benar,
+   * jawaban itu disimpan sebagai entri Q&A di Basis pengetahuan agent sehingga AI
+   * langsung memakainya di percakapan berikutnya. Menilai ulang pesan yang sama
+   * memperbarui entri Q&A tadi (tidak membuat duplikat).
+   */
+  async review(companyId: string, agentId: string, messageId: string, userId?: string, dto: ReviewDto = {}) {
     await this.assertAgent(companyId, agentId);
     const message = await prisma.message.findFirst({
       where: { id: messageId, conversation: { companyId }, metadata: { path: '$.aiAgentId', equals: agentId } },
       select: { id: true, metadata: true },
     });
     if (!message) throw createError('Pesan AI tidak ditemukan', 404);
-    const metadata = { ...((message.metadata as Record<string, unknown> | null) ?? {}), aiReview: { at: new Date().toISOString(), by: userId ?? null } };
-    await prisma.message.update({ where: { id: messageId }, data: { metadata: metadata as any } });
-    return { messageId };
+
+    const verdict: ReviewVerdict = dto.verdict ?? 'ignored';
+    if (!['correct', 'wrong', 'ignored'].includes(verdict)) throw createError('Penilaian tidak valid', 400);
+
+    const meta = (message.metadata as Record<string, unknown> | null) ?? {};
+    const previous = meta.aiReview as StoredReview | undefined;
+    const aiMeta = (meta.ai ?? {}) as AiMeta;
+
+    const note = dto.note?.trim().slice(0, NOTE_MAX) || null;
+    const reason = verdict === 'wrong' && dto.reason && WRONG_REASONS.includes(dto.reason) ? dto.reason : null;
+    const correctAnswer = verdict === 'wrong' ? dto.correctAnswer?.trim() || null : null;
+    if (correctAnswer && correctAnswer.length > ANSWER_MAX) {
+      throw createError(`Jawaban terlalu panjang (maks ${ANSWER_MAX} karakter)`, 400);
+    }
+
+    let knowledgeId: string | null = verdict === 'wrong' ? previous?.knowledgeId ?? null : null;
+    if (correctAnswer) {
+      const question = (dto.question?.trim() || aiMeta.q?.trim() || '').replace(/\s+/g, ' ');
+      if (!question) throw createError('Pertanyaan wajib diisi supaya jawaban bisa dicari AI', 400);
+      const title = question.slice(0, TITLE_MAX);
+      const content = `Pertanyaan: ${question}\nJawaban: ${correctAnswer}`;
+      const existing = knowledgeId
+        ? await prisma.aiKnowledge.findFirst({ where: { id: knowledgeId, aiAgentId: agentId, companyId }, select: { id: true } })
+        : null;
+      if (existing) {
+        await prisma.aiKnowledge.update({ where: { id: existing.id }, data: { title, content } });
+      } else {
+        const created = await prisma.aiKnowledge.create({ data: { companyId, aiAgentId: agentId, title, content }, select: { id: true } });
+        knowledgeId = created.id;
+      }
+    }
+
+    const aiReview: StoredReview = { at: new Date().toISOString(), by: userId ?? null, verdict, reason, note, correctAnswer, knowledgeId };
+    await prisma.message.update({ where: { id: messageId }, data: { metadata: { ...meta, aiReview } as any } });
+    return { messageId, verdict, knowledgeId };
+  }
+
+  private async contactNames(conversationIds: string[]) {
+    const ids = [...new Set(conversationIds)];
+    if (!ids.length) return new Map<string, string | null>();
+    const convs = await prisma.conversation.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, contact: { select: { name: true } } },
+    });
+    return new Map(convs.map(c => [c.id, c.contact.name] as [string, string | null]));
   }
 
   private async assertAgent(companyId: string, agentId: string) {

@@ -32,9 +32,18 @@ router.get('/:id/evaluation', (req: AuthRequest, res, next) => {
 router.get('/:id/versions', (req: AuthRequest, res, next) => {
   aiEvaluationService.versions(req.user!.companyId, req.params.id).then(data => success(res, data)).catch(next);
 });
-router.post('/:id/evaluation/review/:messageId', (req: AuthRequest, res, next) => {
-  aiEvaluationService.review(req.user!.companyId, req.params.id, req.params.messageId, req.user!.userId)
-    .then(data => success(res, data, 'Ditandai sudah ditinjau')).catch(next);
+router.get('/:id/evaluation/replies', (req: AuthRequest, res, next) => {
+  aiEvaluationService.replies(req.user!.companyId, req.params.id, {
+    days: Number(req.query.days) || 30,
+    filter: typeof req.query.filter === 'string' ? req.query.filter : undefined,
+    search: typeof req.query.search === 'string' ? req.query.search : undefined,
+    limit: Number(req.query.limit) || 30,
+  }).then(data => success(res, data)).catch(next);
+});
+// Menilai/mengoreksi jawaban AI (koreksi masuk Basis pengetahuan) hanya OWNER/ADMIN.
+router.post('/:id/evaluation/review/:messageId', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
+  aiEvaluationService.review(req.user!.companyId, req.params.id, req.params.messageId, req.user!.userId, req.body ?? {})
+    .then(data => success(res, data, data.knowledgeId ? 'Koreksi disimpan ke Basis pengetahuan' : 'Penilaian disimpan')).catch(next);
 });
 
 router.get('/', ctrl.findAll.bind(ctrl));
