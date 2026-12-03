@@ -33,7 +33,7 @@ export class AiAgentController {
 
   async create(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const data = await aiAgentService.create(req.user!.companyId, req.body);
+      const data = await aiAgentService.create(req.user!.companyId, req.body, req.user!.userId);
       success(res, data, 'AI Agent created', 201);
     } catch (err) { next(err); }
   }
@@ -52,7 +52,7 @@ export class AiAgentController {
 
   async update(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const data = await aiAgentService.update(req.user!.companyId, req.params.id, req.body);
+      const data = await aiAgentService.update(req.user!.companyId, req.params.id, req.body, req.user!.userId);
       success(res, data, 'AI Agent updated');
     } catch (err) { next(err); }
   }

@@ -169,6 +169,10 @@ async function processIncomingMessage(channelId: string, companyId: string, waMs
   void import('../crm/pipeline.automation')
     .then(m => m.onInbound({ companyId, contactId: contact.id, conversationId: conversation.id, text: content }))
     .catch(() => undefined);
+  // Sumber lead: kata kunci dari link wa.me di pesan pelanggan.
+  void import('../lead-source/lead-source.service')
+    .then(m => m.leadSourceService.detect({ companyId, contactId: contact.id, text: content }))
+    .catch(() => undefined);
 
   if (waMsg.type === 'text' && content?.trim()) {
     // Keyword STOP/MULAI ditangani sistem broadcast; AI tidak ikut membalas.

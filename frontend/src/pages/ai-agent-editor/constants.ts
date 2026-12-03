@@ -49,8 +49,26 @@ export const EMPTY_FORM: FormState = {
   conversationFlow: '',
   communicationRules: '',
   additionalInstructions: [],
+  followUp: { enabled: false, sendStartHour: 8, sendEndHour: 20, steps: [] },
+  routing: {
+    rules: [],
+    escalation: {
+      enabled: false,
+      keywordsText: 'admin, cs, customer service, operator, manusia, orang asli, bicara dengan orang, komplain',
+      onAiUnsure: false,
+      handoffMessage: 'Baik kak 🙏 Saya sambungkan ke admin kami ya, mohon ditunggu sebentar. Terima kasih 🙏',
+      assignUserId: '',
+      labelId: '',
+    },
+    limits: { blockedText: '', maxAiReplies: 0 },
+  },
   version: 1,
   isActive: true,
 };
+
+export const MAX_FOLLOWUP_STEPS = 5;
+export const MAX_ROUTING_RULES = 20;
+export const MIN_FOLLOWUP_MINUTES = 5;
+export const DELAY_UNIT_MINUTES = { minutes: 1, hours: 60, days: 1440 } as const;
 
 

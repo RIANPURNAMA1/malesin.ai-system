@@ -73,11 +73,21 @@ const CHUNK_CHARS = 1200;
  * karakter). Paragraf dijaga utuh supaya teks dan URL gambar di bawahnya tetap
  * satu potongan. Entri pendek dikembalikan apa adanya.
  */
-function splitIntoChunks<T extends { content: string }>(entry: T): T[] {
-  if (entry.content.length <= CHUNK_CHARS * 1.25) return [entry];
-  const paragraphs = entry.content.split(/\n\s*\n/).flatMap(p =>
+const SECTION_HEADING_RE = /\n(?=[ \t]*\d+(?:\.\d+)+\.?[ \t]+\S)/;
+
+function splitParagraphs(text: string): string[] {
+  return text.split(/\n\s*\n/).flatMap(p =>
     // Paragraf yang sangat panjang dipecah per baris.
     p.length > CHUNK_CHARS ? p.split('\n') : [p]
+  );
+}
+
+function splitIntoChunks<T extends { content: string }>(entry: T): T[] {
+  if (entry.content.length <= CHUNK_CHARS * 1.25) return [entry];
+  // Bagian bernomor (mis. "12.13 Template rincian biaya ...") dijaga utuh supaya
+  // instruksi template dan isi list-nya selalu berada di potongan yang sama.
+  const paragraphs = entry.content.split(SECTION_HEADING_RE).flatMap(section =>
+    section.length <= CHUNK_CHARS * 2 ? [section.trim()] : splitParagraphs(section)
   );
   const chunks: string[] = [];
   let current = '';

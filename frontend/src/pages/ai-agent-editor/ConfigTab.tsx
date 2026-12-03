@@ -14,6 +14,10 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
             <input
               value={form.name}
               onChange={e => set('name', e.target.value)}
+              name="ai-agent-name"
+              autoComplete="off"
+              data-lpignore="true"
+              data-1p-ignore
               placeholder="e.g. CS WhatsApp Assistant"
               className={`w-full rounded-xl border ${errors.name ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
             />
@@ -73,7 +77,12 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
               value={form.apiKey}
               onChange={e => set('apiKey', e.target.value)}
               placeholder={isEdit ? 'Biarkan kosong untuk memakai key tersimpan' : keyPlaceholder}
-              autoComplete="off"
+              // Chrome mengabaikan autoComplete="off" untuk input password dan mengisi
+              // password login tersimpan. "new-password" mencegah autofill tersebut.
+              name="ai-provider-api-key"
+              autoComplete="new-password"
+              data-lpignore="true"
+              data-1p-ignore
               className={`w-full rounded-xl border ${errors.apiKey ? 'border-danger' : 'border-gray-300'} bg-white pl-3 pr-10 py-2.5 text-sm text-gray-900 placeholder-gray-400 font-mono focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
             />
             <button
@@ -87,7 +96,9 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
           </div>
           {errors.apiKey && <p className="text-xs text-danger">{errors.apiKey}</p>}
           {isEdit && agent?.hasApiKey && !form.apiKey && (
-            <p className="text-xs text-gray-400">API key tersimpan dan terenkripsi. Isi hanya jika ingin mengganti.</p>
+            <p className="text-xs text-gray-400">
+              API key tersimpan{agent.apiKeyLast4 ? <> (berakhiran <span className="font-mono text-gray-600">…{agent.apiKeyLast4}</span>)</> : ''} dan terenkripsi. Isi hanya jika ingin mengganti.
+            </p>
           )}
         </div>
 

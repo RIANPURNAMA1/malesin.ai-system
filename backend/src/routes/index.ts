@@ -16,6 +16,7 @@ import aiAgentRoutes from '../modules/ai-agent/ai-agent.routes';
 import broadcastRoutes from '../modules/broadcast/broadcast.routes';
 import crmRoutes from '../modules/crm/pipeline.routes';
 import knowledgeFileRoutes from '../modules/knowledge/knowledge-file.routes';
+import leadSourceRoutes from '../modules/lead-source/lead-source.routes';
 import { handleWebhookGet, handleWebhookPost } from '../modules/webhook/webhook.handler';
 import { handleInstagramWebhookGet, handleInstagramWebhookPost } from '../modules/webhook/instagram.handler';
 
@@ -33,6 +34,7 @@ router.use('/ai-agents', aiAgentRoutes);
 router.use('/knowledge-files', knowledgeFileRoutes);
 router.use('/broadcasts', broadcastRoutes);
 router.use('/crm', crmRoutes);
+router.use('/lead-sources', leadSourceRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/users', userRoutes);
 router.use('/posts', postRoutes);

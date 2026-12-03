@@ -6,6 +6,7 @@ import LoginPage from '../pages/LoginPage';
 import InboxPage from '../pages/InboxPage';
 import DashboardPage from '../pages/DashboardPage';
 import ContactsPage from '../pages/ContactsPage';
+import LeadSourcesPage from '../pages/LeadSourcesPage';
 import ChannelsPage from '../pages/ChannelsPage';
 import TikTokDashboardPage from '../pages/TikTokDashboardPage';
 import SettingsPage from '../pages/SettingsPage';
@@ -83,6 +84,7 @@ export default function AppRouter() {
           <Route path="/inbox/:conversationId" element={<InboxPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/contacts" element={<ContactsPage />} />
+          <Route path="/lead-sources" element={<LeadSourcesPage />} />
           <Route path="/channels" element={<ChannelsPage />} />
           <Route path="/channels/tiktok/:id" element={<TikTokDashboardPage />} />
           <Route path="/settings" element={<SettingsPage />} />

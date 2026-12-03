@@ -786,6 +786,10 @@ class WhatsAppUnofficialService {
           void import('../crm/pipeline.automation')
             .then(m => m.onInbound({ companyId, contactId: dbContact.id, conversationId: conversation.id, text: content }))
             .catch(() => undefined);
+          // Sumber lead: kata kunci dari link wa.me di pesan pelanggan.
+          void import('../lead-source/lead-source.service')
+            .then(m => m.leadSourceService.detect({ companyId, contactId: dbContact.id, text: content }))
+            .catch(() => undefined);
         }
         io.to(`company:${companyId}`).emit('notification', {
           type: 'NEW_MESSAGE',

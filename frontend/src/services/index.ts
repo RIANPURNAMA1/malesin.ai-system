@@ -1,5 +1,5 @@
 import api from './api';
-import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult } from '../types';
+import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion } from '../types';
 
 export const messageService = {
   list: (conversationId: string, page = 1, limit = 50) =>
@@ -20,7 +20,7 @@ export const channelService = {
 };
 
 export const contactService = {
-  list: (params: { search?: string; page?: number; limit?: number; sourceChannel?: string } = {}) =>
+  list: (params: { search?: string; page?: number; limit?: number; sourceChannel?: string; leadSourceId?: string } = {}) =>
     api.get<PaginatedResponse<Contact>>('/contacts', { params }).then(r => r.data),
   get: (id: string) => api.get<ApiResponse<Contact>>(`/contacts/${id}`).then(r => r.data.data),
   update: (id: string, payload: Partial<Contact>) =>
@@ -86,6 +86,8 @@ export interface AiAgentPayload {
   conversationFlow?: string | null;
   communicationRules?: string | null;
   additionalInstructions?: { id: string; content: string; pipeline?: string | null }[];
+  followUpConfig?: AiFollowUpConfig;
+  routingConfig?: AiRoutingConfig;
   temperature?: number;
   maxTokens?: number;
   isActive?: boolean;
@@ -93,6 +95,7 @@ export interface AiAgentPayload {
 
 export interface AiTestResponsePayload {
   agentId?: string;
+  routingConfig?: AiRoutingConfig;
   provider?: AiProvider;
   model?: string;
   apiKey?: string;
@@ -127,6 +130,10 @@ export const aiAgentService = {
   update: (id: string, payload: Partial<AiAgentPayload>) =>
     api.put<ApiResponse<AiAgent>>(`/ai-agents/${id}`, payload).then(r => r.data.data),
   delete: (id: string) => api.delete(`/ai-agents/${id}`),
+  evaluation: (id: string, days: number) =>
+    api.get<ApiResponse<AiEvaluation>>(`/ai-agents/${id}/evaluation`, { params: { days } }).then(r => r.data.data),
+  versions: (id: string) => api.get<ApiResponse<AiAgentVersion[]>>(`/ai-agents/${id}/versions`).then(r => r.data.data),
+  reviewReply: (id: string, messageId: string) => api.post(`/ai-agents/${id}/evaluation/review/${messageId}`),
 };
 
 /** Upload gambar lepas → link URL publik (untuk ditempel di Knowledge / Pesan Sambutan). */
@@ -192,4 +199,17 @@ export const aiMediaService = {
     api.put<ApiResponse<AiMedia>>(`/ai-agents/${agentId}/media/${mediaId}`, payload).then(r => r.data.data),
   delete: (agentId: string, mediaId: string) =>
     api.delete(`/ai-agents/${agentId}/media/${mediaId}`),
+};
+
+export type LeadSourcePayload = Pick<LeadSource, 'name' | 'keyword' | 'message' | 'phone' | 'color' | 'isActive'>;
+
+export const leadSourceService = {
+  list: () => api.get<ApiResponse<LeadSource[]>>('/lead-sources').then(r => r.data.data),
+  create: (payload: LeadSourcePayload) => api.post<ApiResponse<LeadSource>>('/lead-sources', payload).then(r => r.data.data),
+  update: (id: string, payload: Partial<LeadSourcePayload>) =>
+    api.put<ApiResponse<LeadSource>>(`/lead-sources/${id}`, payload).then(r => r.data.data),
+  delete: (id: string) => api.delete(`/lead-sources/${id}`),
+  rescan: () => api.post<ApiResponse<{ scanned: number; matched: number }>>('/lead-sources/rescan').then(r => r.data),
+  setForContact: (contactId: string, leadSourceId: string | null) =>
+    api.put(`/lead-sources/contacts/${contactId}`, { leadSourceId }).then(r => r.data.data),
 };

@@ -59,10 +59,25 @@ export interface Contact {
   email?: string;
   avatar?: string;
   sourceChannel?: string;
+  leadSourceId?: string | null;
+  leadSourceAt?: string | null;
+  leadSource?: { id: string; name: string; color: string } | null;
   firstContactDate: string;
   totalMessages: number;
   metadata?: Record<string, any>;
   createdAt: string;
+}
+
+export interface LeadSource {
+  id: string;
+  name: string;
+  keyword: string;
+  message: string;
+  phone: string | null;
+  color: string;
+  isActive: boolean;
+  createdAt: string;
+  stats: { total: number; last30Days: number; won: number };
 }
 
 export interface Assignment {
@@ -179,6 +194,86 @@ export interface AiAdditionalInstruction {
   pipeline?: string | null;
 }
 
+export type AiFollowUpMode = 'TEMPLATE' | 'AI';
+
+export interface AiFollowUpStep {
+  id: string;
+  delayMinutes: number;
+  mode: AiFollowUpMode;
+  message: string;
+}
+
+export interface AiFollowUpConfig {
+  enabled: boolean;
+  sendStartHour: number;
+  sendEndHour: number;
+  steps: AiFollowUpStep[];
+}
+
+export interface AiRoutingRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  keywords: string[];
+  assignUserId: string | null;
+  labelId: string | null;
+  stageId: string | null;
+  replyMessage: string | null;
+  stopAi: boolean;
+}
+
+export interface AiRoutingConfig {
+  rules: AiRoutingRule[];
+  escalation: {
+    enabled: boolean;
+    keywords: string[];
+    onAiUnsure: boolean;
+    handoffMessage: string;
+    assignUserId: string | null;
+    labelId: string | null;
+  };
+  limits: { blockedKeywords: string[]; maxAiReplies: number };
+}
+
+export type AiReplyFlag = 'fallback' | 'no-knowledge' | 'repeated' | 'escalated' | 'negative';
+
+export interface AiEvaluation {
+  range: { days: number; since: string };
+  totals: { aiMessages: number; replies: number; conversations: number; truncated: boolean };
+  scores: {
+    relevance: number | null;
+    knowledgeUsage: number | null;
+    escalationRate: number | null;
+    responseRate: number | null;
+    satisfaction: number | null;
+    sentiment: { positive: number; negative: number };
+  };
+  flagCounts: Record<AiReplyFlag, number>;
+  daily: { date: string; aiMessages: number; replies: number; flagged: number }[];
+  versionStats: { version: number; replies: number; flagged: number; knowledge: number }[];
+  flagged: {
+    messageId: string;
+    conversationId: string;
+    contactName: string | null;
+    sentAt: string;
+    question: string | null;
+    answer: string;
+    customerReply: string | null;
+    knowledge: string[];
+    version: number | null;
+    flags: AiReplyFlag[];
+  }[];
+}
+
+export interface AiAgentVersion {
+  id: string;
+  version: number;
+  snapshot: Partial<AiAgent>;
+  changedFields: string[] | null;
+  createdBy: string | null;
+  createdAt: string;
+}
+
 export interface AiAgent {
   id: string;
   companyId: string;
@@ -196,7 +291,11 @@ export interface AiAgent {
   temperature: number;
   maxTokens: number;
   isActive: boolean;
+  followUpConfig?: AiFollowUpConfig | null;
+  routingConfig?: AiRoutingConfig | null;
   hasApiKey: boolean;
+  /** 4 karakter terakhir API key tersimpan (null bila tidak tersedia). */
+  apiKeyLast4?: string | null;
   createdAt: string;
   updatedAt: string;
   _count?: { knowledge: number };

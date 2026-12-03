@@ -1,7 +1,7 @@
 import { CrmTabs } from './PipelinePage';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { contactService } from '../services/index';
+import { contactService, leadSourceService } from '../services/index';
 import { Avatar, Badge, Spinner, Input } from '../components/ui/index';
 import { Button } from '../components/ui/Button';
 import { format } from 'date-fns';
@@ -31,6 +31,7 @@ const COLUMNS = [
   { label: 'Contact', cls: 'text-left' },
   { label: 'Phone', cls: 'text-left' },
   { label: 'Source', cls: 'text-left' },
+  { label: 'Sumber Lead', cls: 'text-left' },
   { label: 'WhatsApp ID', cls: 'text-left' },
   { label: 'First Contact', cls: 'text-left' },
   { label: 'Messages', cls: 'text-center' },
@@ -44,6 +45,8 @@ export default function ContactsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [sourceFilter, setSourceFilter] = useState('');
+  const [leadFilter, setLeadFilter] = useState('');
+  const { data: leadSources = [] } = useQuery({ queryKey: ['lead-sources'], queryFn: leadSourceService.list });
   const [editContact, setEditContact] = useState<Contact | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'done' | 'error'>('idle');
   const [syncTotal, setSyncTotal] = useState(0);
@@ -66,8 +69,8 @@ export default function ContactsPage() {
   }, [socket, qc]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['contacts', search, page, sourceFilter],
-    queryFn: () => contactService.list({ search, page, limit: 20, sourceChannel: sourceFilter || undefined }),
+    queryKey: ['contacts', search, page, sourceFilter, leadFilter],
+    queryFn: () => contactService.list({ search, page, limit: 20, sourceChannel: sourceFilter || undefined, leadSourceId: leadFilter || undefined }),
     placeholderData: (prev) => prev,
   });
 
@@ -126,6 +129,16 @@ export default function ContactsPage() {
               ))}
             </select>
           </div>
+          <select
+            aria-label="Filter sumber lead"
+            value={leadFilter}
+            onChange={e => { setLeadFilter(e.target.value); setPage(1); }}
+            className={`${controlCls} px-3`}
+          >
+            <option value="">Semua sumber lead</option>
+            {leadSources.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            <option value="none">Tanpa sumber lead</option>
+          </select>
           <div className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input
@@ -149,10 +162,10 @@ export default function ContactsPage() {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={7} className="py-12"><Spinner className="mx-auto h-6 w-6 text-primary" /></td></tr>
+                <tr><td colSpan={8} className="py-12"><Spinner className="mx-auto h-6 w-6 text-primary" /></td></tr>
               ) : !rows.length ? (
                 <tr>
-                  <td colSpan={7} className="px-3 py-4 text-gray-700">
+                  <td colSpan={8} className="px-3 py-4 text-gray-700">
                     <p>No contacts found</p>
                     <p className="mt-1 text-xs text-gray-500">Connect a channel to start receiving contacts</p>
                   </td>
@@ -172,6 +185,11 @@ export default function ContactsPage() {
                   <td className="px-3 py-3">
                     {contact.sourceChannel ? (
                       <Badge label={contact.sourceChannel.replace('_', ' ')} color={SOURCE_COLORS[contact.sourceChannel] || '#0E3F96'} />
+                    ) : <span className="text-gray-400">—</span>}
+                  </td>
+                  <td className="px-3 py-3">
+                    {contact.leadSource ? (
+                      <Badge label={contact.leadSource.name} color={contact.leadSource.color} />
                     ) : <span className="text-gray-400">—</span>}
                   </td>
                   <td className="px-3 py-3 text-gray-500">

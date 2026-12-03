@@ -1,5 +1,6 @@
-import { ImageDraft } from './types';
-import { MAX_KB_IMAGES, MAX_KB_IMAGE_BYTES, KB_IMAGE_MIME, PDFJS_CDN, KB_TEXT_TITLE } from './constants';
+import { ImageDraft, FollowUpForm, FollowUpStepForm, DelayUnit, RoutingForm } from './types';
+import { AiFollowUpConfig, AiRoutingConfig } from '../../types';
+import { MAX_KB_IMAGES, MAX_KB_IMAGE_BYTES, KB_IMAGE_MIME, PDFJS_CDN, KB_TEXT_TITLE, EMPTY_FORM, DELAY_UNIT_MINUTES } from './constants';
 import toast from 'react-hot-toast';
 
 /**
@@ -72,3 +73,100 @@ export function createImageDrafts(files: FileList | null, current: ImageDraft[])
 }
 
 
+
+// --- Follow-up: konversi antara form (angka + satuan) dan payload (menit) ---
+
+export function followUpStepMinutes(step: FollowUpStepForm): number {
+  return Number(step.delayValue || 0) * DELAY_UNIT_MINUTES[step.delayUnit];
+}
+
+export function followUpFormFrom(config: AiFollowUpConfig | null | undefined): FollowUpForm {
+  if (!config) return { ...EMPTY_FORM.followUp, steps: [] };
+  return {
+    enabled: Boolean(config.enabled),
+    sendStartHour: config.sendStartHour ?? 8,
+    sendEndHour: config.sendEndHour ?? 20,
+    steps: (config.steps ?? []).map(s => {
+      const unit: DelayUnit = s.delayMinutes % 1440 === 0 ? 'days' : s.delayMinutes % 60 === 0 ? 'hours' : 'minutes';
+      return { id: s.id || newInstructionId(), delayValue: s.delayMinutes / DELAY_UNIT_MINUTES[unit], delayUnit: unit, mode: s.mode, message: s.message };
+    }),
+  };
+}
+
+export function followUpPayload(form: FollowUpForm): AiFollowUpConfig {
+  return {
+    enabled: form.enabled,
+    sendStartHour: form.sendStartHour,
+    sendEndHour: form.sendEndHour,
+    steps: form.steps
+      .map(s => ({ id: s.id, delayMinutes: followUpStepMinutes(s), mode: s.mode, message: s.message.trim() }))
+      .filter(s => s.message),
+  };
+}
+
+// --- Aksi AI & routing: konversi form <-> payload ---
+
+export function splitKeywords(text: string): string[] {
+  return [...new Set(text.split(',').map(k => k.trim().toLowerCase()).filter(Boolean))];
+}
+
+export function routingFormFrom(config: AiRoutingConfig | null | undefined): RoutingForm {
+  const base = EMPTY_FORM.routing;
+  if (!config) return { ...base, rules: [], escalation: { ...base.escalation }, limits: { ...base.limits } };
+  const esc = config.escalation ?? base.escalation;
+  return {
+    rules: (config.rules ?? []).map(r => ({
+      id: r.id || newInstructionId(),
+      name: r.name ?? '',
+      enabled: r.enabled !== false,
+      keywordsText: (r.keywords ?? []).join(', '),
+      assignUserId: r.assignUserId ?? '',
+      labelId: r.labelId ?? '',
+      stageId: r.stageId ?? '',
+      replyMessage: r.replyMessage ?? '',
+      stopAi: Boolean(r.stopAi),
+    })),
+    escalation: {
+      enabled: Boolean(esc.enabled),
+      keywordsText: Array.isArray(esc.keywords) ? esc.keywords.join(', ') : base.escalation.keywordsText,
+      onAiUnsure: Boolean(esc.onAiUnsure),
+      handoffMessage: esc.handoffMessage || base.escalation.handoffMessage,
+      assignUserId: esc.assignUserId ?? '',
+      labelId: esc.labelId ?? '',
+    },
+    limits: {
+      blockedText: (config.limits?.blockedKeywords ?? []).join(', '),
+      maxAiReplies: config.limits?.maxAiReplies ?? 0,
+    },
+  };
+}
+
+export function routingPayload(form: RoutingForm): AiRoutingConfig {
+  return {
+    rules: form.rules
+      .map(r => ({
+        id: r.id,
+        name: r.name.trim(),
+        enabled: r.enabled,
+        keywords: splitKeywords(r.keywordsText),
+        assignUserId: r.assignUserId || null,
+        labelId: r.labelId || null,
+        stageId: r.stageId || null,
+        replyMessage: r.replyMessage.trim() || null,
+        stopAi: r.stopAi,
+      }))
+      .filter(r => r.keywords.length),
+    escalation: {
+      enabled: form.escalation.enabled,
+      keywords: splitKeywords(form.escalation.keywordsText),
+      onAiUnsure: form.escalation.onAiUnsure,
+      handoffMessage: form.escalation.handoffMessage.trim(),
+      assignUserId: form.escalation.assignUserId || null,
+      labelId: form.escalation.labelId || null,
+    },
+    limits: {
+      blockedKeywords: splitKeywords(form.limits.blockedText),
+      maxAiReplies: Math.max(0, Math.round(form.limits.maxAiReplies || 0)),
+    },
+  };
+}

@@ -7,16 +7,20 @@ import { createError } from '../../middlewares/error.middleware';
 import { Prisma } from '@prisma/client';
 
 class ContactService {
-  async findAll(companyId: string, query: { search?: string; page?: number; limit?: number; sourceChannel?: string }) {
-    const { search, page = 1, limit = 20, sourceChannel } = query;
+  async findAll(companyId: string, query: { search?: string; page?: number; limit?: number; sourceChannel?: string; leadSourceId?: string }) {
+    const { search, page = 1, limit = 20, sourceChannel, leadSourceId } = query;
     const skip = (page - 1) * limit;
     const where: Prisma.ContactWhereInput = {
       companyId,
       ...(sourceChannel && { sourceChannel }),
+      ...(leadSourceId && { leadSourceId: leadSourceId === 'none' ? null : leadSourceId }),
       ...(search && { OR: [{ name: { contains: search } }, { phone: { contains: search } }, { email: { contains: search } }] }),
     };
     const [contacts, total] = await Promise.all([
-      prisma.contact.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take: limit }),
+      prisma.contact.findMany({
+        where, orderBy: { createdAt: 'desc' }, skip, take: limit,
+        include: { leadSource: { select: { id: true, name: true, color: true } } },
+      }),
       prisma.contact.count({ where }),
     ]);
     return { contacts, total, page, limit };
@@ -25,7 +29,7 @@ class ContactService {
   async findById(companyId: string, id: string) {
     const contact = await prisma.contact.findFirst({
       where: { id, companyId },
-      include: { conversations: { include: { channel: { select: { id: true, name: true, type: true } } }, orderBy: { lastMessageAt: 'desc' }, take: 10 } },
+      include: { leadSource: { select: { id: true, name: true, color: true } }, conversations: { include: { channel: { select: { id: true, name: true, type: true } } }, orderBy: { lastMessageAt: 'desc' }, take: 10 } },
     });
     if (!contact) throw createError('Contact not found', 404);
     return contact;
@@ -82,6 +86,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       page: Number(req.query.page) || 1,
       limit: Number(req.query.limit) || 20,
       sourceChannel: req.query.sourceChannel as string | undefined,
+      leadSourceId: req.query.leadSourceId as string | undefined,
     });
     paginate(res, contacts, total, page, limit);
   } catch (err) { next(err); }

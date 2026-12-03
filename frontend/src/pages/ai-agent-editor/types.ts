@@ -1,4 +1,48 @@
-import { AiProvider, AiMediaAttachment, AiAdditionalInstruction } from '../../types';
+import { AiProvider, AiMediaAttachment, AiAdditionalInstruction, AiFollowUpMode } from '../../types';
+
+export type DelayUnit = 'minutes' | 'hours' | 'days';
+
+/** Langkah follow-up di form: jeda disimpan sebagai angka + satuan supaya mudah diedit. */
+export interface FollowUpStepForm {
+  id: string;
+  delayValue: number | '';
+  delayUnit: DelayUnit;
+  mode: AiFollowUpMode;
+  message: string;
+}
+
+/** Aturan routing di form: kata kunci diedit sebagai teks dipisah koma. */
+export interface RoutingRuleForm {
+  id: string;
+  name: string;
+  enabled: boolean;
+  keywordsText: string;
+  assignUserId: string;
+  labelId: string;
+  stageId: string;
+  replyMessage: string;
+  stopAi: boolean;
+}
+
+export interface RoutingForm {
+  rules: RoutingRuleForm[];
+  escalation: {
+    enabled: boolean;
+    keywordsText: string;
+    onAiUnsure: boolean;
+    handoffMessage: string;
+    assignUserId: string;
+    labelId: string;
+  };
+  limits: { blockedText: string; maxAiReplies: number };
+}
+
+export interface FollowUpForm {
+  enabled: boolean;
+  sendStartHour: number;
+  sendEndHour: number;
+  steps: FollowUpStepForm[];
+}
 
 export type Tab = 'behavior' | 'knowledge' | 'routing' | 'config' | 'followup' | 'integration' | 'orchestration' | 'evaluation' | 'test';
 
@@ -29,6 +73,8 @@ export interface FormState {
   conversationFlow: string;
   communicationRules: string;
   additionalInstructions: AiAdditionalInstruction[];
+  followUp: FollowUpForm;
+  routing: RoutingForm;
   version: number;
   isActive: boolean;
 }

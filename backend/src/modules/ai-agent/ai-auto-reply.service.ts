@@ -3,7 +3,9 @@ import logger from '../../utils/logger';
 import { MessageService } from '../message/message.service';
 import { aiAgentService, AiReplyResult } from './ai-agent.service';
 import { extractImageUrls, splitImageUrls } from './ai-reply';
-import { AiBehavior, aiBehaviorOf, isAiPaused } from './ai-takeover';
+import { AiBehavior, aiBehaviorOf, isAiPaused, setAiPaused } from './ai-takeover';
+import { normalizeRoutingConfig, decideRouting } from './ai-routing.config';
+import { escalateConversation, applyRoutingRules, aiReplyLimitReached } from './ai-routing.service';
 import { whatsAppUnofficialService } from '../channel/whatsapp-unofficial.service';
 import {
   buildConversationStateContext,
@@ -36,7 +38,7 @@ export interface AutoReplyOutcome {
   result?: AiReplyResult;
 }
 
-function channelFlags(metadata: unknown) {
+export function channelFlags(metadata: unknown) {
   const meta = (metadata && typeof metadata === 'object' ? metadata : {}) as Record<string, unknown>;
   return {
     aiAgentId: typeof meta.aiAgentId === 'string' && meta.aiAgentId.trim() ? meta.aiAgentId.trim() : null,
@@ -200,7 +202,7 @@ class AiAutoReplyService {
     // Human takeover: percakapan sedang ditangani manusia → AI diam.
     const conversation = await prisma.conversation.findUnique({
       where: { id: input.conversationId },
-      select: { metadata: true, contact: { select: { phone: true, metadata: true } } },
+      select: { metadata: true, contactId: true, contact: { select: { phone: true, metadata: true } } },
     });
     // Nomor yang dikecualikan dari AI (pengaturan per kontak, berlaku di semua kanal).
     if ((conversation?.contact.metadata as { aiDisabled?: boolean } | null)?.aiDisabled === true) {
@@ -208,6 +210,42 @@ class AiAutoReplyService {
     }
     if (isAiPaused(conversation?.metadata)) {
       return { replied: false, reason: 'human-takeover', imagesSent: 0, imagesFailed: 0 };
+    }
+
+    // --- Aksi AI & routing: batas wewenang, eskalasi, aturan routing ---
+    const routing = normalizeRoutingConfig(agent.routingConfig);
+    const escalate = (reason: string, keyword?: string) =>
+      escalateConversation({
+        companyId: input.companyId,
+        conversationId: input.conversationId,
+        agentId: agent.id,
+        config: routing,
+        reason,
+        keyword,
+        agentVersion: agent.version,
+        question: text,
+      }).then(() => ({ replied: true, reason: `escalated:${reason}`, imagesSent: 0, imagesFailed: 0 }));
+
+    const decision = decideRouting(routing, text);
+    if (decision.kind === 'escalate') return escalate(decision.reason, decision.keyword);
+    if (await aiReplyLimitReached(input.conversationId, routing.limits.maxAiReplies)) return escalate('reply-limit');
+
+    let ruleReply: string | null = null;
+    let ruleStopsAi = false;
+    if (decision.kind === 'rules' && conversation) {
+      const applied = await applyRoutingRules({
+        companyId: input.companyId,
+        conversationId: input.conversationId,
+        contactId: conversation.contactId,
+        agentId: agent.id,
+        rules: decision.rules,
+      });
+      ruleReply = applied.replyMessage;
+      ruleStopsAi = applied.stopAi;
+    }
+    if (ruleStopsAi && !ruleReply) {
+      await setAiPaused(input.conversationId, true);
+      return { replied: false, reason: 'routing-stop-ai', imagesSent: 0, imagesFailed: 0 };
     }
     const pacer = createPacer({
       channelId: channel.id,
@@ -253,6 +291,27 @@ class AiAutoReplyService {
       }
     }
 
+    // Aturan routing dengan pesan tetap: dikirim menggantikan balasan AI.
+    if (ruleReply) {
+      let sent = false;
+      if (await pacer.beforeSend(ruleReply)) {
+        try {
+          await messageServiceInstance.sendMessage(input.companyId, input.conversationId, null,
+            { type: 'TEXT', content: ruleReply },
+            { source: 'AI', aiAgentId: agent.id, aiMeta: { v: agent.version, q: text.slice(0, 300), rule: true } });
+          sent = true;
+        } catch (err) {
+          logger.error('Pesan aturan routing gagal dikirim', {
+            conversationId: input.conversationId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+      await pacer.done();
+      if (ruleStopsAi) await setAiPaused(input.conversationId, true);
+      return { replied: sent || welcomeSent, reason: 'routing-reply', welcomeSent, imagesSent: 0, imagesFailed: 0 };
+    }
+
     const pipeline = `${channel.name} ${channel.type}`;
 
     // --- Konteks & state percakapan (anti-loop) ---
@@ -288,6 +347,7 @@ class AiAutoReplyService {
         history,
         conversationContext,
         avoidRepeat,
+        allowEscalation: routing.escalation.enabled && routing.escalation.onAiUnsure,
       });
 
     let result: AiReplyResult;
@@ -297,7 +357,8 @@ class AiAutoReplyService {
       result = await generate();
 
       // Anti-loop deterministik: bandingkan dengan jawaban AI sebelumnya.
-      const duplicateOf = findDuplicateReply(result.reply, previousReplies);
+      // Template dari Knowledge Base (mis. rincian biaya) boleh dikirim ulang bila diminta lagi.
+      const duplicateOf = result.fromKnowledgeTemplate ? null : findDuplicateReply(result.reply, previousReplies);
       if (duplicateOf) {
         repeated = true;
         logger.warn('AI reply mirip jawaban sebelumnya, menyusun ulang', {
@@ -309,7 +370,7 @@ class AiAutoReplyService {
         if (retry.reply.trim() || retry.messages.length) result = retry;
       }
 
-      if (findDuplicateReply(result.reply, previousReplies)) {
+      if (!result.fromKnowledgeTemplate && findDuplicateReply(result.reply, previousReplies)) {
         // Tetap mengulang → jangan kirim jawaban duplikat; tawarkan admin.
         escalated = true;
         logger.warn('AI masih mengulang jawaban, dialihkan ke eskalasi admin', {
@@ -332,11 +393,27 @@ class AiAutoReplyService {
       return { replied: false, reason: 'generation-failed', welcomeSent, imagesSent: 0, imagesFailed: 0 };
     }
 
+    // AI menandai tidak yakin / di luar wewenang → serahkan ke admin.
+    if (result.escalate) {
+      await pacer.done();
+      return escalate('ai-unsure');
+    }
+
     // Kirim berurutan sesuai output AI: teks dulu, lalu gambar.
     // Gambar yang gagal tidak membatalkan pesan lain.
     let imagesSent = 0;
     let imagesFailed = 0;
     let textSent = false;
+    // Data Evaluasi AI, ditempel di pesan teks pertama balasan ini.
+    const aiMeta = {
+      v: agent.version,
+      q: text.slice(0, 300),
+      kb: result.matchedKnowledge?.length ?? 0,
+      kbTitles: (result.matchedKnowledge ?? []).slice(0, 3),
+      tpl: Boolean(result.fromKnowledgeTemplate),
+      rep: repeated,
+      ...(escalated ? { esc: 'repeat-loop' } : {}),
+    };
 
     for (const item of result.messages) {
       const preview = item.type === 'text' ? item.content.trim() : item.caption || '';
@@ -352,7 +429,7 @@ class AiAutoReplyService {
           await messageServiceInstance.sendMessage(input.companyId, input.conversationId, null, {
             type: 'TEXT',
             content,
-          }, { source: 'AI', aiAgentId: agent.id });
+          }, { source: 'AI', aiAgentId: agent.id, ...(textSent ? {} : { aiMeta }) });
           textSent = true;
         } else {
           await messageServiceInstance.sendMessage(input.companyId, input.conversationId, null, {

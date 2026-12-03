@@ -3,6 +3,9 @@ import { AiAgentController } from './ai-agent.controller';
 import { authenticate, authorize } from '../../middlewares/auth.middleware';
 import knowledgeRoutes from '../knowledge/knowledge.routes';
 import mediaRoutes from '../ai-media/ai-media.routes';
+import { aiEvaluationService } from './ai-evaluation.service';
+import { success } from '../../utils/response';
+import { AuthRequest } from '../../types/express.d';
 
 const router = Router();
 const ctrl = new AiAgentController();
@@ -20,6 +23,19 @@ router.use('/:id/knowledge', knowledgeRoutes);
 
 // Media (gambar) per agent — balasan AI.
 router.use('/:id/media', mediaRoutes);
+
+// Evaluasi AI: skor kualitas, jawaban yang perlu ditinjau, riwayat versi.
+router.get('/:id/evaluation', (req: AuthRequest, res, next) => {
+  aiEvaluationService.overview(req.user!.companyId, req.params.id, Number(req.query.days) || 30)
+    .then(data => success(res, data)).catch(next);
+});
+router.get('/:id/versions', (req: AuthRequest, res, next) => {
+  aiEvaluationService.versions(req.user!.companyId, req.params.id).then(data => success(res, data)).catch(next);
+});
+router.post('/:id/evaluation/review/:messageId', (req: AuthRequest, res, next) => {
+  aiEvaluationService.review(req.user!.companyId, req.params.id, req.params.messageId, req.user!.userId)
+    .then(data => success(res, data, 'Ditandai sudah ditinjau')).catch(next);
+});
 
 router.get('/', ctrl.findAll.bind(ctrl));
 router.get('/:id', ctrl.findById.bind(ctrl));

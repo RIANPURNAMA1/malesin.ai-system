@@ -23,6 +23,7 @@ export function CrmTabs() {
     <div className="flex gap-1 rounded-lg bg-gray-100 p-1">
       <NavLink to="/contacts" className={cls}>Kontak</NavLink>
       <NavLink to="/pipeline" className={cls}>Pipeline</NavLink>
+      <NavLink to="/lead-sources" className={cls}>Sumber Lead</NavLink>
     </div>
   );
 }

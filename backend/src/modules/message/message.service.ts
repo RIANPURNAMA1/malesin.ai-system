@@ -35,11 +35,16 @@ export class MessageService {
    */
   async sendMessage(companyId: string, conversationId: string, senderId: string | null, body: {
     type: string; content?: string; mediaUrl?: string; fileName?: string;
-  }, source: MessageSource | { source: MessageSource; aiAgentId?: string } = 'SYSTEM') {
-    const opts = typeof source === 'string' ? { source } : source;
+  }, source: MessageSource | { source: MessageSource; aiAgentId?: string; aiMeta?: Record<string, unknown> } = 'SYSTEM') {
+    const opts: { source: MessageSource; aiAgentId?: string; aiMeta?: Record<string, unknown> } = typeof source === 'string' ? { source } : source;
     const msgSource: MessageSource = senderId ? 'AGENT' : opts.source;
-    // aiAgentId dipakai analytics untuk breakdown per AI Agent.
-    const metadata = { source: msgSource, ...(msgSource === 'AI' && opts.aiAgentId ? { aiAgentId: opts.aiAgentId } : {}) };
+    // aiAgentId dipakai analytics untuk breakdown per AI Agent; aiMeta untuk Evaluasi AI.
+    const metadata = {
+      source: msgSource,
+      ...(msgSource === 'AI' && opts.aiAgentId ? { aiAgentId: opts.aiAgentId } : {}),
+      // JSON round-trip: buang nilai undefined & jadikan tipe JSON Prisma.
+      ...(msgSource === 'AI' && opts.aiMeta ? { ai: JSON.parse(JSON.stringify(opts.aiMeta)) as Record<string, string | number | boolean | string[]> } : {}),
+    };
     const conversation = await prisma.conversation.findFirst({
       where: { id: conversationId, companyId },
       include: { contact: true, channel: true },

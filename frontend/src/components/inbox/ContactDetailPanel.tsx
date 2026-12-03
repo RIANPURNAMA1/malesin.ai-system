@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { X, Phone, Mail, Tag, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import { useConversation, useAssignAgent } from '../../hooks/useConversation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import { conversationService } from '../../services/conversation.service';
-import { labelService, userService } from '../../services/index';
+import { labelService, userService, leadSourceService } from '../../services/index';
 import { Avatar, Badge } from '../ui/index';
 
 interface Props { conversationId: string; onClose: () => void; }
@@ -14,6 +15,8 @@ export default function ContactDetailPanel({ conversationId, onClose }: Props) {
   const assignMutation = useAssignAgent(conversationId);
   const { data: users } = useQuery({ queryKey: ['users'], queryFn: () => userService.list() });
   const { data: labels } = useQuery({ queryKey: ['labels'], queryFn: () => labelService.list() });
+  const { data: leadSources = [] } = useQuery({ queryKey: ['lead-sources'], queryFn: leadSourceService.list });
+  const qc = useQueryClient();
   const [showAssign, setShowAssign] = useState(false);
   const handleAddLabel = (labelId: string) => conversationService.addLabel(conversationId, labelId);
 
@@ -44,6 +47,26 @@ export default function ContactDetailPanel({ conversationId, onClose }: Props) {
           <div className="flex items-center gap-2 text-sm text-gray-600"><Clock className="w-4 h-4 text-gray-400 flex-shrink-0" /><span>First contact: {format(new Date(contact.firstContactDate), 'dd MMM yyyy')}</span></div>
           <div className="flex items-center gap-2 text-sm text-gray-600"><Tag className="w-4 h-4 text-gray-400 flex-shrink-0" /><span>{contact.totalMessages} messages total</span></div>
         </div>
+      </div>
+
+      <div className="p-4 border-b border-gray-100">
+        <h4 className="mb-2 text-xs font-semibold text-gray-500 uppercase tracking-wide">Sumber Lead</h4>
+        <select
+          value={contact.leadSourceId ?? ''}
+          onChange={e => {
+            leadSourceService.setForContact(contact.id, e.target.value || null)
+              .then(() => {
+                qc.invalidateQueries({ queryKey: ['conversation', conversationId] });
+                qc.invalidateQueries({ queryKey: ['lead-sources'] });
+                toast.success('Sumber lead diperbarui');
+              })
+              .catch((err: any) => toast.error(err?.response?.data?.message || 'Gagal memperbarui sumber lead'));
+          }}
+          className="w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 focus:border-primary focus:outline-none"
+        >
+          <option value="">— Belum terbaca —</option>
+          {leadSources.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
       </div>
 
       <div className="p-4 border-b border-gray-100">

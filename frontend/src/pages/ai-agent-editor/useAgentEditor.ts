@@ -5,8 +5,8 @@ import { Database, Bot, Brain, Settings, Route, Repeat, Plug, Network, Clipboard
 import { aiAgentService, aiMediaService, knowledgeService, AiAgentPayload } from '../../services/index';
 import { AiAgent, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiAdditionalInstruction } from '../../types';
 import { Tab, ImageDraft, PendingKnowledge, KbSource, FormState, ChatTurn } from './types';
-import { MAX_INSTRUCTION_CHARS, EMPTY_KB_FIELDS, EMPTY_FORM, KB_TEXT_TITLE } from './constants';
-import { newInstructionId, pdfToText, urlToText, revokeImageDrafts, knowledgeKind } from './utils';
+import { MAX_INSTRUCTION_CHARS, EMPTY_KB_FIELDS, EMPTY_FORM, KB_TEXT_TITLE, MIN_FOLLOWUP_MINUTES } from './constants';
+import { newInstructionId, pdfToText, urlToText, revokeImageDrafts, knowledgeKind, followUpFormFrom, followUpPayload, followUpStepMinutes, routingFormFrom, routingPayload, splitKeywords } from './utils';
 import toast from 'react-hot-toast';
 
 /** Semua state, query, mutation, dan handler editor AI Agent. Dipakai bersama oleh semua tab
@@ -108,6 +108,8 @@ export function useAgentEditor() {
             pipeline: item.pipeline ?? '',
           }))
         : [],
+      followUp: followUpFormFrom(a.followUpConfig),
+      routing: routingFormFrom(a.routingConfig),
       version: a.version ?? 1,
       isActive: a.isActive,
     });
@@ -121,6 +123,14 @@ export function useAgentEditor() {
     hydratedFor.current = agent.id;
     applyAgent(agent);
   }, [agent]);
+
+  /** Muat konfigurasi versi lama ke form (belum disimpan sampai klik Simpan). */
+  const restoreVersion = (snapshot: Partial<AiAgent>, version: number) => {
+    if (!agent) return;
+    applyAgent({ ...agent, ...snapshot } as AiAgent);
+    setTab('behavior');
+    toast.success(`Konfigurasi versi ${version} dimuat ke form. Klik Simpan untuk menerapkan.`);
+  };
 
   const handleCancel = () => {
     if (isEdit && agent) {
@@ -153,6 +163,28 @@ export function useAgentEditor() {
     return Object.keys(next).length === 0;
   };
 
+  /** Pesan error Aksi AI & routing, atau null bila valid. */
+  const validateRouting = (): string | null => {
+    for (const [i, r] of form.routing.rules.entries()) {
+      if (!splitKeywords(r.keywordsText).length) return `Aturan ${i + 1}: isi minimal satu kata kunci`;
+    }
+    if (form.routing.escalation.enabled && !form.routing.escalation.handoffMessage.trim()) {
+      return 'Pesan serah-terima ke admin wajib diisi';
+    }
+    return null;
+  };
+
+  /** Pesan error follow-up, atau null bila valid. */
+  const validateFollowUp = (): string | null => {
+    const { enabled, steps } = form.followUp;
+    if (enabled && steps.length === 0) return 'Tambahkan minimal satu jadwal follow-up';
+    for (const [i, s] of steps.entries()) {
+      if (followUpStepMinutes(s) < MIN_FOLLOWUP_MINUTES) return `Follow-up ${i + 1}: jeda minimal ${MIN_FOLLOWUP_MINUTES} menit`;
+      if (!s.message.trim()) return `Follow-up ${i + 1}: isi pesan atau instruksi masih kosong`;
+    }
+    return null;
+  };
+
   // --- Mutations ---
   const saveMutation = useMutation({
     mutationFn: async (payload: AiAgentPayload) => {
@@ -183,7 +215,13 @@ export function useAgentEditor() {
     onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: ['ai-agents'] });
       qc.invalidateQueries({ queryKey: ['ai-agent', saved.id] });
+      qc.invalidateQueries({ queryKey: ['ai-versions', saved.id] });
       toast.success(isEdit ? 'Perubahan disimpan' : 'AI Agent berhasil dibuat');
+      if (isEdit && form.apiKey.trim()) {
+        // Kosongkan kolom supaya keterangan "berakhiran …xxxx" dari server tampil.
+        set('apiKey', '');
+        toast.success(`API key baru tersimpan (…${saved.apiKeyLast4 ?? ''})`);
+      }
       setSavedFlash(true);
       window.setTimeout(() => setSavedFlash(false), 3000);
       if (!isEdit) {
@@ -225,6 +263,7 @@ export function useAgentEditor() {
       aiAgentService.testResponse({
         history,
         agentId,
+        routingConfig: routingPayload(form.routing),
         // Selalu pakai provider yang sedang dipilih di form. Kalau hanya mengandalkan
         // provider tersimpan, ganti provider tanpa simpan akan mengetes model baru
         // memakai provider lama (biasanya berakhir 404 model tidak ditemukan).
@@ -365,6 +404,18 @@ export function useAgentEditor() {
       toast.error('Lengkapi field yang wajib diisi');
       return;
     }
+    const routingError = validateRouting();
+    if (routingError) {
+      setTab('routing');
+      toast.error(routingError);
+      return;
+    }
+    const followUpError = validateFollowUp();
+    if (followUpError) {
+      setTab('followup');
+      toast.error(followUpError);
+      return;
+    }
     const payload: AiAgentPayload = {
       name: form.name.trim(),
       // null (bukan undefined) supaya field yang dikosongkan ikut terkirim dan terhapus di server.
@@ -385,6 +436,8 @@ export function useAgentEditor() {
           pipeline: item.pipeline?.trim() || null,
         }))
         .filter(item => item.content),
+      followUpConfig: followUpPayload(form.followUp),
+      routingConfig: routingPayload(form.routing),
       isActive: form.isActive,
       ...(form.apiKey.trim() ? { apiKey: form.apiKey.trim() } : {}),
     };
@@ -721,6 +774,7 @@ export function useAgentEditor() {
     updateInstruction,
     removeInstruction,
     handleSave,
+    restoreVersion,
     handleTestResponse,
     resetKbForm,
     buildKnowledgeItems,

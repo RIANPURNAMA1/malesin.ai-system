@@ -1,4 +1,4 @@
-import { Route, Repeat, Plug, Network, BarChart3 } from 'lucide-react';
+import { Plug, Network } from 'lucide-react';
 import { Tab } from './types';
 import { ScaffoldSection } from './ui';
 
@@ -6,34 +6,6 @@ import { ScaffoldSection } from './ui';
 export default function PlaceholderTabs({ tab }: { tab: Tab }) {
   return (
     <>
-    {/* Aksi AI & routing */}
-    {tab === 'routing' && (
-      <ScaffoldSection
-        icon={Route}
-        title="Aksi AI & routing"
-        description="Tentukan aksi yang boleh dilakukan AI dan bagaimana percakapan diarahkan ke tim atau pipeline yang tepat."
-        items={[
-          'Aksi terarah: kirim katalog, buat pesanan, cek status, atau eskalasi ke manusia.',
-          'Aturan routing berdasarkan topik, kata kunci, atau niat pelanggan.',
-          'Batas wewenang AI dan kondisi kapan harus berhenti membalas.',
-        ]}
-      />
-    )}
-
-    {/* Follow-up */}
-    {tab === 'followup' && (
-      <ScaffoldSection
-        icon={Repeat}
-        title="Follow-up"
-        description="Kirim pesan susulan otomatis ketika pelanggan belum merespons atau percakapan perlu diingatkan kembali."
-        items={[
-          'Jadwal follow-up: 1 jam, 1 hari, atau 3 hari setelah pesan terakhir.',
-          'Templat pesan susulan yang bisa disesuaikan per pipeline.',
-          'Berhenti otomatis saat pelanggan sudah membalas.',
-        ]}
-      />
-    )}
-
     {/* Integrasi */}
     {tab === 'integration' && (
       <ScaffoldSection
@@ -62,19 +34,6 @@ export default function PlaceholderTabs({ tab }: { tab: Tab }) {
       />
     )}
 
-    {/* Evaluasi */}
-    {tab === 'evaluation' && (
-      <ScaffoldSection
-        icon={BarChart3}
-        title="Evaluasi"
-        description="Pantau kualitas jawaban AI dan kepuasan pelanggan dari waktu ke waktu."
-        items={[
-          'Skor relevansi jawaban dan tingkat penggunaan knowledge.',
-          'Deteksi jawaban yang perlu diperbaiki atau dieskalasi.',
-          'Riwayat perubahan perilaku AI per versi agent.',
-        ]}
-      />
-    )}
     </>
   );
 }

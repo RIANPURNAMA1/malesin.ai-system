@@ -1,4 +1,5 @@
 import prisma from '../../config/database';
+import logger from '../../utils/logger';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { encrypt, decrypt } from '../../utils/encryption';
@@ -9,7 +10,9 @@ import { aiProviderService } from '../ai-provider/ai-provider.service';
 import { knowledgeService, KnowledgeWithMedia } from '../knowledge/knowledge.service';
 import { aiMediaService, MediaAttachment } from '../ai-media/ai-media.service';
 import { parseAiReply, AiReplyMessage, AllowedMedia, extractImageUrls, splitImageUrls } from './ai-reply';
-import { extractCustomerData, buildConversationStateContext } from './ai-conversation-context';
+import { extractCustomerData, buildConversationStateContext, normalizeText } from './ai-conversation-context';
+import { normalizeFollowUpConfig } from './ai-followup.config';
+import { normalizeRoutingConfig, decideRouting, ESCALATION_INSTRUCTION, ESCALATION_TOKEN_RE } from './ai-routing.config';
 
 /** Batas riwayat chat uji yang dikirim ke AI (cukup untuk konteks, hemat token). */
 const TEST_HISTORY_LIMIT = 20;
@@ -39,6 +42,8 @@ export interface CreateAiAgentDto {
   conversationFlow?: string | null;
   communicationRules?: string | null;
   additionalInstructions?: AdditionalInstructionInput[];
+  followUpConfig?: unknown;
+  routingConfig?: unknown;
   temperature?: number;
   maxTokens?: number;
   isActive?: boolean;
@@ -48,6 +53,8 @@ export type UpdateAiAgentDto = Partial<CreateAiAgentDto>;
 
 export interface TestResponseDto {
   agentId?: string;
+  /** Konfigurasi routing dari form (belum disimpan); default memakai milik agent. */
+  routingConfig?: unknown;
   provider?: AiProviderId;
   model?: string;
   apiKey?: string;
@@ -82,6 +89,8 @@ export interface AiReplyOptions {
   conversationContext?: string;
   /** Jawaban sebelumnya yang tidak boleh diulang (dipakai saat anti-loop). */
   avoidRepeat?: string;
+  /** Izinkan AI menyerahkan percakapan ke admin dengan penanda [[ESKALASI]]. */
+  allowEscalation?: boolean;
 }
 
 export interface AiReplyResult {
@@ -93,6 +102,10 @@ export interface AiReplyResult {
   usedMedia: string[];
   attachments: MediaAttachment[];
   usage?: { inputTokens?: number; outputTokens?: number };
+  /** Balasan adalah salinan template dari Knowledge Base (boleh dikirim ulang). */
+  fromKnowledgeTemplate?: boolean;
+  /** AI meminta percakapan diserahkan ke admin (penanda [[ESKALASI]]). */
+  escalate?: boolean;
 }
 
 export interface AiReplyAgent {
@@ -185,12 +198,78 @@ const CONVERSATION_ANTI_LOOP_RULES = `Aturan percakapan (WAJIB dipatuhi):
 6. Jika jawabanmu berpotensi sama dengan jawaban sebelumnya, ubah: lanjutkan ke langkah berikutnya, beri informasi baru, atau tanyakan satu hal yang belum jelas.
 7. Maksimal dua kali klarifikasi. Jika pelanggan tetap tidak jelas atau tidak menjawab pertanyaanmu, tawarkan bantuan admin manusia.
 8. Jangan mengarang informasi (harga, biaya, jadwal, syarat). Periksa Knowledge Base dengan teliti dulu: jika informasinya ada (biaya, jadwal, lokasi, cara daftar), WAJIB langsung sebutkan secara lengkap, jangan menyuruh pelanggan bertanya ke admin. Hanya jika benar-benar tidak ada, sampaikan bahwa informasi tersebut perlu dikonfirmasi admin.
-9. Jangan menyalin template jawaban berulang kali hanya karena pelanggan membalas singkat seperti "oke", "boleh", atau "siap". Lanjutkan ke langkah berikutnya.`;
+9. Jangan menyalin template jawaban berulang kali hanya karena pelanggan membalas singkat seperti "oke", "boleh", atau "siap". Lanjutkan ke langkah berikutnya.
+10. Jika Knowledge Base berisi template dengan instruksi "kirim template ini" / "kirim persis", kirim isi template itu APA ADANYA: pertahankan setiap baris, emoji, dan *tebal*. Jangan meringkas template menjadi paragraf dan jangan menghilangkan butir apa pun. Jika pelanggan menanyakan rincian, biaya, fasilitas, atau include, kirim template yang sesuai, meskipun template itu sudah pernah dikirim sebelumnya.`;
 
 function antiRepeatContext(avoidRepeat?: string): string {
   const previous = avoidRepeat?.trim();
   if (!previous) return '';
   return `PENTING — jawaban berikut sudah pernah kamu kirim dan TIDAK BOLEH diulang atau diparafrase mirip:\n"""${previous.slice(0, 700)}"""\nSusun jawaban yang benar-benar berbeda: jawab pertanyaan terbaru pelanggan, lanjutkan ke langkah berikutnya, atau tawarkan bantuan admin manusia. Jangan menyalin kalimat di atas.`;
+}
+
+/**
+ * True bila sebagian besar baris balasan disalin dari Knowledge Base (mis. template
+ * rincian biaya). Template seperti ini boleh dikirim ulang saat pelanggan memintanya
+ * lagi, jadi tidak boleh dianggap loop.
+ */
+function isKnowledgeTemplateReply(reply: string, knowledge: { content: string }[]): boolean {
+  const lines = reply.split('\n').map(l => normalizeText(l)).filter(l => l.length >= 6);
+  if (lines.length < 4 || knowledge.length === 0) return false;
+  const source = knowledge.map(k => normalizeText(k.content)).join(' ');
+  const copied = lines.filter(l => source.includes(l)).length;
+  return copied / lines.length >= 0.7;
+}
+
+/** Field yang dicatat di riwayat versi (Evaluasi). API key sengaja tidak ikut. */
+export const VERSIONED_FIELDS = [
+  'name', 'description', 'provider', 'model', 'temperature', 'maxTokens', 'systemPrompt',
+  'welcomeMessage', 'communicationStyle', 'conversationFlow', 'communicationRules',
+  'additionalInstructions', 'followUpConfig', 'routingConfig', 'isActive',
+] as const;
+
+type VersionedAgent = { id: string; version: number } & Record<(typeof VERSIONED_FIELDS)[number], unknown>;
+
+function snapshotOf(agent: VersionedAgent): Record<string, unknown> {
+  return Object.fromEntries(VERSIONED_FIELDS.map(f => [f, agent[f] ?? null]));
+}
+
+/**
+ * Simpan snapshot versi agent. Bila agent belum punya riwayat (dibuat sebelum
+ * fitur ini), kondisi sebelum perubahan ikut disimpan supaya bisa dipulihkan.
+ */
+async function recordVersion(agent: VersionedAgent, previous: VersionedAgent | null, userId?: string) {
+  try {
+    const snapshot = snapshotOf(agent);
+    if (previous) {
+      const hasHistory = await prisma.aiAgentVersion.count({ where: { agentId: agent.id } });
+      if (!hasHistory) {
+        await prisma.aiAgentVersion.upsert({
+          where: { agentId_version: { agentId: agent.id, version: previous.version } },
+          create: { agentId: agent.id, version: previous.version, snapshot: snapshotOf(previous) as Prisma.InputJsonValue },
+          update: {},
+        });
+      }
+    }
+    const before = previous ? snapshotOf(previous) : null;
+    const changed = before
+      ? VERSIONED_FIELDS.filter(f => JSON.stringify(before[f]) !== JSON.stringify(snapshot[f]))
+      : null;
+    if (changed && !changed.length) return;
+    await prisma.aiAgentVersion.upsert({
+      where: { agentId_version: { agentId: agent.id, version: agent.version } },
+      create: {
+        agentId: agent.id,
+        version: agent.version,
+        snapshot: snapshot as Prisma.InputJsonValue,
+        changedFields: (changed ?? undefined) as Prisma.InputJsonValue | undefined,
+        createdById: userId ?? null,
+      },
+      update: {},
+    });
+  } catch (err) {
+    // Riwayat versi tidak boleh menggagalkan penyimpanan agent.
+    logger.error('Gagal menyimpan versi AI agent', { agentId: agent.id, error: err instanceof Error ? err.message : String(err) });
+  }
 }
 
 export class AiAgentService {
@@ -231,7 +310,15 @@ export class AiAgentService {
 
   private sanitize<T extends { apiKey: string }>(agent: T) {
     const { apiKey, ...rest } = agent;
-    return { ...rest, hasApiKey: Boolean(apiKey) };
+    // Hanya 4 karakter terakhir yang dikirim ke frontend, untuk memastikan key tersimpan.
+    let apiKeyLast4: string | null = null;
+    try {
+      const plain = apiKey ? decrypt(apiKey) : '';
+      apiKeyLast4 = plain.length >= 8 ? plain.slice(-4) : null;
+    } catch {
+      apiKeyLast4 = null;
+    }
+    return { ...rest, hasApiKey: Boolean(apiKey), apiKeyLast4 };
   }
 
   private validate(dto: CreateAiAgentDto) {
@@ -241,7 +328,7 @@ export class AiAgentService {
     if (!dto.apiKey?.trim()) throw createError('API key wajib diisi', 400);
   }
 
-  async create(companyId: string, dto: CreateAiAgentDto) {
+  async create(companyId: string, dto: CreateAiAgentDto, userId?: string) {
     this.validate(dto);
     const agent = await prisma.aiAgent.create({
       data: {
@@ -257,11 +344,18 @@ export class AiAgentService {
         conversationFlow: dto.conversationFlow?.trim() || null,
         communicationRules: dto.communicationRules?.trim() || null,
         additionalInstructions: normalizeAdditionalInstructions(dto.additionalInstructions) as unknown as Prisma.InputJsonValue,
+        ...(dto.followUpConfig !== undefined
+          ? { followUpConfig: normalizeFollowUpConfig(dto.followUpConfig) as unknown as Prisma.InputJsonValue }
+          : {}),
+        ...(dto.routingConfig !== undefined
+          ? { routingConfig: normalizeRoutingConfig(dto.routingConfig) as unknown as Prisma.InputJsonValue }
+          : {}),
         temperature: dto.temperature ?? 0.7,
         maxTokens: dto.maxTokens ?? 1024,
         isActive: dto.isActive ?? true,
       },
     });
+    await recordVersion(agent as unknown as VersionedAgent, null, userId);
     return this.sanitize(agent);
   }
 
@@ -284,8 +378,8 @@ export class AiAgentService {
     return this.sanitize(await this.findById(companyId, id));
   }
 
-  async update(companyId: string, id: string, dto: UpdateAiAgentDto) {
-    await this.findById(companyId, id);
+  async update(companyId: string, id: string, dto: UpdateAiAgentDto, userId?: string) {
+    const before = await this.findById(companyId, id);
     if (dto.provider && !getProvider(dto.provider)) throw createError('Provider tidak dikenal', 400);
 
     const instructions = dto.additionalInstructions !== undefined
@@ -309,6 +403,12 @@ export class AiAgentService {
               additionalInstructions: (instructions?.length ? instructions : Prisma.DbNull) as unknown as Prisma.InputJsonValue,
             }
           : {}),
+        ...(dto.followUpConfig !== undefined
+          ? { followUpConfig: normalizeFollowUpConfig(dto.followUpConfig) as unknown as Prisma.InputJsonValue }
+          : {}),
+        ...(dto.routingConfig !== undefined
+          ? { routingConfig: normalizeRoutingConfig(dto.routingConfig) as unknown as Prisma.InputJsonValue }
+          : {}),
         version: { increment: 1 },
         ...(dto.temperature !== undefined ? { temperature: dto.temperature } : {}),
         ...(dto.maxTokens !== undefined ? { maxTokens: dto.maxTokens } : {}),
@@ -317,6 +417,7 @@ export class AiAgentService {
         ...(dto.apiKey?.trim() ? { apiKey: encrypt(dto.apiKey.trim()) } : {}),
       },
     });
+    await recordVersion(agent as unknown as VersionedAgent, before as unknown as VersionedAgent, userId);
     return this.sanitize(agent);
   }
 
@@ -358,7 +459,24 @@ export class AiAgentService {
       customerData: extractCustomerData(history, dto.message),
     });
 
-    return this.generateReply({
+    // Simulasi Aksi AI & routing supaya hasilnya terlihat di "Uji Agent".
+    const routing = normalizeRoutingConfig(dto.routingConfig !== undefined ? dto.routingConfig : agent?.routingConfig);
+    const preview = (note: string, text: string) => {
+      const reply = `${note}
+
+${text}`.trim();
+      return { reply, messages: [{ type: 'text' as const, content: reply }], usedKnowledge: [], matchedKnowledge: [], usedMedia: [], attachments: [] };
+    };
+    const decision = decideRouting(routing, dto.message);
+    if (decision.kind === 'escalate') {
+      const why = decision.reason === 'blocked-topic' ? 'topik dibatasi' : 'pelanggan minta admin';
+      return preview(`⚙️ [Eskalasi ke admin — ${why}: "${decision.keyword}". AI dijeda di chat asli.]`, routing.escalation.handoffMessage);
+    }
+    const ruleNote = decision.kind === 'rules' ? `⚙️ [Aturan routing: ${decision.rules.map(r => r.name).join(', ')}]` : '';
+    const ruleReply = decision.kind === 'rules' ? decision.rules.find(r => r.replyMessage)?.replyMessage : null;
+    if (ruleReply) return preview(ruleNote, ruleReply);
+
+    const generated = await this.generateReply({
       companyId,
       agentId: agent?.id,
       provider,
@@ -377,7 +495,14 @@ export class AiAgentService {
       conversationFlow: dto.conversationFlow !== undefined ? dto.conversationFlow : agent?.conversationFlow,
       communicationRules: dto.communicationRules !== undefined ? dto.communicationRules : agent?.communicationRules,
       additionalInstructions: dto.additionalInstructions !== undefined ? dto.additionalInstructions : agent?.additionalInstructions,
+      allowEscalation: routing.escalation.enabled && routing.escalation.onAiUnsure,
     });
+    if (generated.escalate) {
+      return preview('⚙️ [AI tidak yakin → eskalasi ke admin. AI dijeda di chat asli.]', routing.escalation.handoffMessage);
+    }
+    return ruleNote ? { ...generated, reply: `${ruleNote}
+
+${generated.reply}` } : generated;
   }
 
   /**
@@ -402,6 +527,7 @@ export class AiAgentService {
       history: options.history,
       conversationContext: options.conversationContext,
       avoidRepeat: options.avoidRepeat,
+      allowEscalation: options.allowEscalation,
       communicationStyle: agent.communicationStyle,
       conversationFlow: agent.conversationFlow,
       communicationRules: agent.communicationRules,
@@ -426,6 +552,7 @@ export class AiAgentService {
     history?: AiChatMessage[];
     conversationContext?: string;
     avoidRepeat?: string;
+    allowEscalation?: boolean;
     communicationStyle?: string | null;
     conversationFlow?: string | null;
     communicationRules?: string | null;
@@ -525,6 +652,7 @@ export class AiAgentService {
       imageUrlInstruction,
       mediaInstruction,
       mediaCatalog,
+      params.allowEscalation ? ESCALATION_INSTRUCTION : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -553,6 +681,19 @@ export class AiAgentService {
       temperature: params.temperature,
       maxTokens: params.maxTokens,
     });
+
+    if (params.allowEscalation && ESCALATION_TOKEN_RE.test(result.text)) {
+      return {
+        reply: '',
+        messages: [],
+        usedKnowledge,
+        matchedKnowledge,
+        usedMedia: [],
+        attachments: [],
+        usage: result.usage,
+        escalate: true,
+      };
+    }
 
     const parsed = parseAiReply(result.text, allowedMedia);
 
@@ -599,6 +740,7 @@ export class AiAgentService {
       usedMedia: images.map(img => img.title),
       attachments,
       usage: result.usage,
+      fromKnowledgeTemplate: isKnowledgeTemplateReply(reply, knowledgeEntries),
     };
   }
 }

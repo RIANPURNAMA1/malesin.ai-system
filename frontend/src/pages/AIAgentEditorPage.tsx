@@ -6,6 +6,9 @@ import BehaviorTab from './ai-agent-editor/BehaviorTab';
 import ConfigTab from './ai-agent-editor/ConfigTab';
 import KnowledgeTab from './ai-agent-editor/KnowledgeTab';
 import TestTab from './ai-agent-editor/TestTab';
+import FollowUpTab from './ai-agent-editor/FollowUpTab';
+import RoutingTab from './ai-agent-editor/RoutingTab';
+import EvaluationTab from './ai-agent-editor/EvaluationTab';
 import PlaceholderTabs from './ai-agent-editor/PlaceholderTabs';
 
 export default function AIAgentEditorPage() {
@@ -76,6 +79,9 @@ export default function AIAgentEditorPage() {
         {tab === 'behavior' && <BehaviorTab ed={ed} />}
         <PlaceholderTabs tab={tab} />
         {tab === 'config' && <ConfigTab ed={ed} />}
+        {tab === 'followup' && <FollowUpTab ed={ed} />}
+        {tab === 'routing' && <RoutingTab ed={ed} />}
+        {tab === 'evaluation' && <EvaluationTab ed={ed} />}
         {tab === 'knowledge' && <KnowledgeTab ed={ed} />}
         {tab === 'test' && <TestTab ed={ed} />}
       </div>

@@ -35,6 +35,7 @@ model Company {
   broadcasts       Broadcast[]
   pipelines        Pipeline[]
   deals            Deal[]
+  leadSources      LeadSource[]
 
   @@index([slug])
   @@map("companies")
@@ -107,10 +108,14 @@ model Contact {
   firstContactDate DateTime @default(now())
   totalMessages    Int      @default(0)
   metadata         Json?
+  /// Sumber lead (first-touch) dari kata kunci di pesan pelanggan.
+  leadSourceId     String?
+  leadSourceAt     DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
   company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leadSource    LeadSource?    @relation(fields: [leadSourceId], references: [id], onDelete: SetNull)
   conversations Conversation[]
   broadcastRecipients BroadcastRecipient[]
   deals         Deal[]
@@ -118,7 +123,31 @@ model Contact {
   @@unique([companyId, phone])
   @@index([companyId])
   @@index([phone])
+  @@index([leadSourceId])
   @@map("contacts")
+}
+
+/// Sumber lead: kata kunci di pesan pertama (dari link wa.me berisi teks) menandai asal kontak.
+model LeadSource {
+  id        String   @id @default(uuid())
+  companyId String
+  name      String
+  keyword   String
+  /// Teks pesan bawaan di link (harus memuat keyword).
+  message   String   @db.Text
+  /// Nomor WhatsApp tujuan link (format 62xxx).
+  phone     String?
+  color     String   @default("#0e3f96")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contacts Contact[]
+
+  @@unique([companyId, keyword])
+  @@index([companyId])
+  @@map("lead_sources")
 }
 
 model Conversation {
@@ -323,6 +352,10 @@ model AiAgent {
   communicationRules    String? @db.Text
   /// Array JSON: [{ id, content, pipeline }]. pipeline kosong = semua pelanggan.
   additionalInstructions Json?
+  /// Follow-up otomatis: { enabled, sendStartHour, sendEndHour, steps: [{ id, delayMinutes, mode, message }] }
+  followUpConfig Json?
+  /// Aksi AI & routing: { rules[], escalation, limits }
+  routingConfig  Json?
   version      Int        @default(1)
   temperature  Float      @default(0.7)
   maxTokens    Int        @default(1024)
@@ -333,9 +366,29 @@ model AiAgent {
   company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   knowledge AiKnowledge[]
   media     AiMedia[]
+  versions  AiAgentVersion[]
 
   @@index([companyId])
   @@map("ai_agents")
+}
+
+/// Snapshot konfigurasi agent tiap kali disimpan (riwayat perubahan perilaku AI).
+model AiAgentVersion {
+  id            String   @id @default(uuid())
+  agentId       String
+  version       Int
+  /// Konfigurasi perilaku saat versi ini disimpan (tanpa API key).
+  snapshot      Json
+  /// Nama field yang berubah dibanding versi sebelumnya.
+  changedFields Json?
+  createdById   String?
+  createdAt     DateTime @default(now())
+
+  agent AiAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, version])
+  @@index([agentId])
+  @@map("ai_agent_versions")
 }
 
 model AiKnowledge {
