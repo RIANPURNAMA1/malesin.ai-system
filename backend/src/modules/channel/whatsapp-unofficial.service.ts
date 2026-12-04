@@ -55,6 +55,9 @@ interface ClientInstance {
   manualClose: boolean;
   reconnectAttempts: number;
   status: WaConnectionStatus;
+  /** Jumlah ping watchdog yang gagal berturut-turut. */
+  healthFailures?: number;
+  healthCheckRunning?: boolean;
 }
 
 interface PersistedSession {
@@ -210,18 +213,61 @@ class WhatsAppUnofficialService {
   private ensureWatchdog() {
     if (this.watchdog) return;
     this.watchdog = setInterval(() => {
-      for (const inst of this.clients.values()) {
-        if (inst.status !== 'connected' || inst.manualClose || inst.sock.ws?.isOpen) continue;
-        logger.warn(`Watchdog: socket WhatsApp ${inst.channelId} tertutup padahal status connected, reconnect`);
-        inst.status = 'disconnected';
-        try { inst.sock.end(new Error('Watchdog: socket tertutup')); } catch {}
-        if (this.clients.get(inst.channelId) === inst) this.clients.delete(inst.channelId);
-        void this.persistSession(inst.channelId, { status: 'disconnected' });
-        getIO().to(`company:${inst.companyId}`).emit('wa-unofficial:status', { channelId: inst.channelId, status: 'disconnected' });
-        this.scheduleReconnect(inst.channelId, inst.companyId, inst.userId, 1, true);
+      for (const inst of [...this.clients.values()]) {
+        if (inst.status !== 'connected' || inst.manualClose) continue;
+        if (!inst.sock.ws?.isOpen) {
+          this.forceReconnect(inst, 'socket tertutup padahal status connected');
+          continue;
+        }
+        void this.checkHealth(inst);
       }
     }, 60000);
     this.watchdog.unref?.();
+  }
+
+  /**
+   * Socket bisa tetap "open" tapi macet: server tidak lagi menjawab query
+   * (log Baileys "timed out waiting for message") sehingga pesan tidak masuk.
+   * Keep-alive bawaan Baileys hanya mencatat error tanpa reconnect, jadi
+   * kirim ping sendiri dan paksa reconnect kalau gagal beberapa kali berturut.
+   */
+  private async checkHealth(inst: ClientInstance) {
+    if (inst.healthCheckRunning) return;
+    inst.healthCheckRunning = true;
+    try {
+      await inst.sock.query(
+        {
+          tag: 'iq',
+          attrs: { id: inst.sock.generateMessageTag(), to: 's.whatsapp.net', type: 'get', xmlns: 'w:p' },
+          content: [{ tag: 'ping', attrs: {} }],
+        },
+        20000
+      );
+      inst.healthFailures = 0;
+    } catch (err) {
+      inst.healthFailures = (inst.healthFailures ?? 0) + 1;
+      logger.warn(
+        `Watchdog: ping WhatsApp ${inst.channelId} gagal (${inst.healthFailures}x): ${(err as Error)?.message}`
+      );
+      if (inst.healthFailures >= 2 && this.clients.get(inst.channelId) === inst && !inst.manualClose) {
+        this.forceReconnect(inst, 'koneksi macet (ping tidak dijawab)');
+      }
+    } finally {
+      inst.healthCheckRunning = false;
+    }
+  }
+
+  private forceReconnect(inst: ClientInstance, reason: string) {
+    logger.warn(`Watchdog: ${reason} pada channel ${inst.channelId}, reconnect`);
+    inst.status = 'disconnected';
+    // Tandai manualClose supaya event 'close' dari socket ini tidak memicu
+    // reconnect kedua; reconnect dijadwalkan di sini.
+    inst.manualClose = true;
+    if (this.clients.get(inst.channelId) === inst) this.clients.delete(inst.channelId);
+    try { inst.sock.end(new Error(`Watchdog: ${reason}`)); } catch {}
+    void this.persistSession(inst.channelId, { status: 'disconnected' });
+    getIO().to(`company:${inst.companyId}`).emit('wa-unofficial:status', { channelId: inst.channelId, status: 'disconnected' });
+    this.scheduleReconnect(inst.channelId, inst.companyId, inst.userId, 1, true);
   }
 
   private clearReconnect(channelId: string) {
