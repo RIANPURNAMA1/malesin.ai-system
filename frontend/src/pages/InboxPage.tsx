@@ -70,7 +70,7 @@ export default function InboxPage() {
           <MessageCircle className="w-3.5 h-3.5" />
           All
         </button>
-        {Array.isArray(channels) && channels.map((ch: Channel) => (
+        {Array.isArray(channels) && channels.filter((ch: Channel) => ch.metadata?.hideFromInbox !== true).map((ch: Channel) => (
           <button key={ch.id} onClick={() => setFilters({ channelId: ch.id })}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
               filters.channelId === ch.id ? 'text-white' : 'text-gray-600 bg-gray-100 hover:bg-gray-200'

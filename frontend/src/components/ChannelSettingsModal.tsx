@@ -22,6 +22,8 @@ export interface ChannelSettings {
   typingSpeed: string;
   humanTakeover: boolean;
   takeoverMinutes: string;
+  /** Tampilkan percakapan kanal ini di Inbox (metadata.hideFromInbox = kebalikannya). */
+  showInInbox: boolean;
 }
 
 /** Baca pengaturan kanal dari metadata (dipakai juga untuk ringkasan di kartu). */
@@ -37,6 +39,7 @@ export function readChannelSettings(ch: Channel): ChannelSettings {
     typingSpeed: str(b.typingSpeed, 15),
     humanTakeover: b.humanTakeover !== false,
     takeoverMinutes: str(b.takeoverMinutes, 30),
+    showInInbox: m.hideFromInbox !== true,
     aiValue: m.aiEnabled === false ? 'off' : m.aiAgentId || '',
     agentIds: Array.isArray(r.agentIds) ? r.agentIds : [],
     distribution: r.distribution === 'ROUND_ROBIN' ? 'ROUND_ROBIN' : 'LEAST_ENGAGED',
@@ -107,6 +110,7 @@ export default function ChannelSettingsModal({ channel, onClose }: { channel: Ch
       channelService.update(channel.id, {
         isActive: active,
         metadata: {
+          hideFromInbox: !s.showInInbox,
           aiEnabled: s.aiValue !== 'off',
           aiAgentId: s.aiValue && s.aiValue !== 'off' ? s.aiValue : null,
           routing: {
@@ -161,6 +165,10 @@ export default function ChannelSettingsModal({ channel, onClose }: { channel: Ch
             <h3 className="text-base font-semibold text-gray-900">Pengaturan dasar</h3>
             <p className="text-xs text-gray-500">Atur AI, agen, dan routing percakapan untuk kanal ini.</p>
           </div>
+
+          <Row icon={Users} title="Tampilkan di Inbox" desc="Matikan agar percakapan dari kanal ini tidak muncul di halaman Inbox. Pesan tetap tersimpan dan AI tetap bisa membalas.">
+            <Toggle checked={s.showInInbox} onChange={v => set('showInInbox', v)} />
+          </Row>
 
           <Row icon={Bot} title="AI Agent" desc="Pilih AI Agent yang merespons pesan masuk di kanal ini."
             link={{ label: 'Kelola AI Agent', onClick: () => navigate('/ai-agents') }}>

@@ -37,7 +37,7 @@ export default function ChannelSidebar() {
         </span>
         All Channels
       </button>
-      {Array.isArray(channels) && channels.map((ch: Channel) => (
+      {Array.isArray(channels) && channels.filter((ch: Channel) => ch.metadata?.hideFromInbox !== true).map((ch: Channel) => (
         <button key={ch.id} onClick={() => setFilters({ channelId: ch.id })}
           className={`flex items-center gap-2 w-full px-2 py-2.5 rounded-lg text-sm transition-all ${
             filters.channelId === ch.id ? 'font-medium border' : 'text-gray-600 hover:bg-white hover:text-gray-800'

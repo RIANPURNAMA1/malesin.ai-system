@@ -48,7 +48,7 @@ export interface LeadsData {
     conversionRate: number | null; wonValue: number; pipelineValue: number;
   };
   daily: { date: string; leads: number; won: number }[];
-  source: { name: string; type: string; count: number }[];
+  source: { name: string; type: string; keyword?: string; color?: string; count: number; won?: number }[];
   stages: { name: string; color: string; kind: string; count: number }[];
   lostReasons: { name: string; count: number }[];
   truncated: boolean;

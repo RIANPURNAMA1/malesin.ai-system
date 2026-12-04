@@ -382,21 +382,27 @@ export async function broadcastAnalytics(companyId: string, q: AnalyticsQuery) {
   };
 }
 
-// ---------- Leads (deal pipeline yang masuk) ----------
+// ---------- Leads (kontak yang terbaca dari kata kunci Sumber Lead) ----------
 export async function leadsAnalytics(companyId: string, q: AnalyticsQuery & { pipelineId?: string }) {
   const { from, to, days } = range(q);
-  const deals = await prisma.deal.findMany({
+  // Lead = kontak yang pesannya memuat kata kunci sebuah Sumber Lead; tanggalnya = saat kata kunci terbaca.
+  const contacts = await prisma.contact.findMany({
     where: {
       companyId,
-      createdAt: { gte: from, lte: to },
-      ...(q.pipelineId ? { pipelineId: q.pipelineId } : {}),
-      ...(q.agentId ? { ownerId: q.agentId } : {}),
-      ...(q.channelId ? { contact: { conversations: { some: { channelId: q.channelId } } } } : {}),
+      leadSourceId: { not: null },
+      leadSourceAt: { gte: from, lte: to },
+      ...(q.agentId ? { conversations: { some: { assignments: { some: { userId: q.agentId, unassignedAt: null } } } } } : {}),
+      ...(q.channelId ? { conversations: { some: { channelId: q.channelId } } } : {}),
     },
     select: {
-      id: true, status: true, value: true, createdAt: true, wonAt: true, lostReason: true, stageId: true,
-      contact: { select: { sourceChannel: true, conversations: { select: { channel: { select: { id: true, name: true, type: true } } }, orderBy: { createdAt: 'asc' }, take: 1 } } },
-      activities: { where: { type: 'CREATED' }, select: { actor: true }, take: 1 },
+      id: true, leadSourceAt: true,
+      leadSource: { select: { name: true, keyword: true, color: true } },
+      deals: {
+        where: q.pipelineId ? { pipelineId: q.pipelineId } : {},
+        select: { status: true, value: true, wonAt: true, lostReason: true, stageId: true },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+      },
     },
     take: MAX_ROWS,
   });
@@ -408,45 +414,52 @@ export async function leadsAnalytics(companyId: string, q: AnalyticsQuery & { pi
   });
 
   const daily = new Map(days.map(d => [d, { date: d, leads: 0, won: 0 }]));
-  const source = new Map<string, { name: string; type: string; count: number }>();
+  const source = new Map<string, { name: string; type: string; keyword: string; color: string; count: number; won: number }>();
   const byStage = new Map<string, number>();
   const lostReasons = new Map<string, number>();
-  let auto = 0;
-  for (const d of deals) {
-    const day = daily.get(dayKey(d.createdAt));
+  let won = 0, lost = 0, wonValue = 0, pipelineValue = 0;
+  for (const c of contacts) {
+    const day = c.leadSourceAt ? daily.get(dayKey(c.leadSourceAt)) : undefined;
     if (day) day.leads++;
-    if (d.wonAt) { const w = daily.get(dayKey(d.wonAt)); if (w) w.won++; }
-    const ch = d.contact.conversations[0]?.channel;
-    const key = ch?.id ?? `src:${d.contact.sourceChannel ?? 'MANUAL'}`;
-    const s = source.get(key) ?? { name: ch?.name ?? (d.contact.sourceChannel === 'IMPORT' ? 'Impor kontak' : 'Manual'), type: ch?.type ?? d.contact.sourceChannel ?? 'MANUAL', count: 0 };
-    s.count++; source.set(key, s);
-    byStage.set(d.stageId, (byStage.get(d.stageId) ?? 0) + 1);
-    if (d.status === 'LOST') lostReasons.set(d.lostReason || 'Tanpa alasan', (lostReasons.get(d.lostReason || 'Tanpa alasan') ?? 0) + 1);
-    if (d.activities[0]?.actor === 'SYSTEM') auto++;
+    const name = c.leadSource?.name ?? 'Tanpa sumber';
+    const s = source.get(name) ?? { name, type: 'LEAD_SOURCE', keyword: c.leadSource?.keyword ?? '', color: c.leadSource?.color ?? '#0e3f96', count: 0, won: 0 };
+    s.count++; source.set(name, s);
+
+    const deal = c.deals[0];
+    if (!deal) continue;
+    byStage.set(deal.stageId, (byStage.get(deal.stageId) ?? 0) + 1);
+    if (deal.status === 'WON') {
+      won++; wonValue += deal.value; s.won++;
+      if (deal.wonAt) { const w = daily.get(dayKey(deal.wonAt)); if (w) w.won++; }
+    } else if (deal.status === 'LOST') {
+      lost++;
+      const reason = deal.lostReason || 'Tanpa alasan';
+      lostReasons.set(reason, (lostReasons.get(reason) ?? 0) + 1);
+    } else if (deal.status === 'OPEN') {
+      pipelineValue += deal.value;
+    }
   }
 
-  const won = deals.filter(d => d.status === 'WON');
-  const lost = deals.filter(d => d.status === 'LOST');
   const multiPipeline = new Set(stages.map(s => s.pipeline.name)).size > 1;
   return {
     totals: {
-      leads: deals.length,
-      auto,
-      manual: deals.length - auto,
-      open: deals.length - won.length - lost.length,
-      won: won.length,
-      lost: lost.length,
-      conversionRate: rate(won.length, deals.length),
-      wonValue: won.reduce((s, d) => s + d.value, 0),
-      pipelineValue: deals.filter(d => d.status === 'OPEN').reduce((s, d) => s + d.value, 0),
+      leads: contacts.length,
+      auto: contacts.length,
+      manual: 0,
+      open: contacts.length - won - lost,
+      won,
+      lost,
+      conversionRate: rate(won, contacts.length),
+      wonValue,
+      pipelineValue,
     },
     daily: [...daily.values()],
     source: [...source.values()].sort((a, b) => b.count - a.count),
-    // Posisi tahap SAAT INI dari lead yang masuk di rentang ini (funnel).
+    // Posisi tahap SAAT INI dari deal lead yang terbaca di rentang ini (funnel).
     stages: stages.map(s => ({
       name: multiPipeline ? `${s.pipeline.name} · ${s.name}` : s.name, color: s.color, kind: s.kind, count: byStage.get(s.id) ?? 0,
     })),
     lostReasons: [...lostReasons.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
-    truncated: deals.length >= MAX_ROWS,
+    truncated: contacts.length >= MAX_ROWS,
   };
 }

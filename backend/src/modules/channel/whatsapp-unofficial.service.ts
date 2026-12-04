@@ -199,6 +199,31 @@ class WhatsAppUnofficialService {
     return existsSync(path.join(this.authDir(channelId), 'creds.json'));
   }
 
+  private watchdog?: NodeJS.Timeout;
+  /** Naik setiap logout, untuk membatalkan start() yang masih berjalan. */
+  private logoutEpoch: Map<string, number> = new Map();
+
+  /**
+   * Socket bisa mati tanpa event 'close' sehingga status tetap "connected"
+   * tapi pesan tidak masuk. Periksa berkala dan paksa reconnect.
+   */
+  private ensureWatchdog() {
+    if (this.watchdog) return;
+    this.watchdog = setInterval(() => {
+      for (const inst of this.clients.values()) {
+        if (inst.status !== 'connected' || inst.manualClose || inst.sock.ws?.isOpen) continue;
+        logger.warn(`Watchdog: socket WhatsApp ${inst.channelId} tertutup padahal status connected, reconnect`);
+        inst.status = 'disconnected';
+        try { inst.sock.end(new Error('Watchdog: socket tertutup')); } catch {}
+        if (this.clients.get(inst.channelId) === inst) this.clients.delete(inst.channelId);
+        void this.persistSession(inst.channelId, { status: 'disconnected' });
+        getIO().to(`company:${inst.companyId}`).emit('wa-unofficial:status', { channelId: inst.channelId, status: 'disconnected' });
+        this.scheduleReconnect(inst.channelId, inst.companyId, inst.userId, 1, true);
+      }
+    }, 60000);
+    this.watchdog.unref?.();
+  }
+
   private clearReconnect(channelId: string) {
     const timer = this.reconnectTimers.get(channelId);
     if (timer) {
@@ -325,6 +350,11 @@ class WhatsAppUnofficialService {
     isReconnect = false,
     allowQR = true
   ): Promise<{ qr: string | null }> {
+    // Kalau logout terjadi saat start ini masih menunggu (async), batalkan
+    // supaya sesi yang baru di-logout tidak hidup lagi.
+    const epoch = this.logoutEpoch.get(channelId) ?? 0;
+    const logoutHappened = () => (this.logoutEpoch.get(channelId) ?? 0) !== epoch;
+
     const channel = await prisma.channel.findUnique({ where: { id: channelId } });
     if (!channel) throw new Error('Channel not found');
 
@@ -335,6 +365,10 @@ class WhatsAppUnofficialService {
     const version = await resolveWAVersion(baileys);
     const authDir = this.authDir(channelId);
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
+    if (logoutHappened()) {
+      try { rmSync(authDir, { recursive: true, force: true }); } catch {}
+      throw new Error('Logout dibatalkan: sesi dihentikan');
+    }
 
     let qrReject: ((err: Error) => void) | null = null;
     let qrDisplayed = false;
@@ -379,6 +413,7 @@ class WhatsAppUnofficialService {
         status: 'connecting',
       };
       this.clients.set(channelId, instance);
+      this.ensureWatchdog();
 
       sock.ev.on('connection.update', (update) => {
         const { connection, lastDisconnect, qr, isNewLogin } = update;
@@ -447,6 +482,18 @@ class WhatsAppUnofficialService {
           // tidak pernah sampai status "open"/terhubung.
           const isRestartRequired = statusCode === DisconnectReason.restartRequired;
           const isLoggedOut = statusCode === DisconnectReason.loggedOut;
+          // 440 = sesi yang sama dibuka di proses/server lain. Kalau tetap
+          // di-reconnect, dua backend saling menendang tanpa henti dan pesan
+          // masuk ke salah satunya saja. Berhenti dan beri tahu user.
+          const isReplaced = statusCode === DisconnectReason.connectionReplaced;
+          if (isReplaced) {
+            logger.error(`Sesi WhatsApp ${channelId} dipakai di tempat lain (conflict 440). Auto-reconnect dihentikan.`);
+            instance.manualClose = true;
+            io.to(`user:${userId}`).emit('wa-unofficial:error', {
+              channelId,
+              error: 'Sesi WhatsApp dipakai di server/perangkat lain. Hubungkan ulang dari satu tempat saja.',
+            });
+          }
 
           // Kalau socket ini sudah digantikan socket baru (mis. reconnect manual),
           // abaikan event close-nya supaya tidak menimpa status "connected".
@@ -499,7 +546,12 @@ class WhatsAppUnofficialService {
         }
       });
 
-      sock.ev.on('creds.update', saveCreds);
+      // Jangan tulis creds setelah socket ditutup sengaja (logout), kalau tidak
+      // file creds.json muncul lagi dan sesi dipulihkan otomatis.
+      sock.ev.on('creds.update', () => {
+        if (instance.manualClose || logoutHappened()) return;
+        void saveCreds();
+      });
 
       // Mapping LID -> nomor asli tidak selalu tersedia saat pesan pertama
       // masuk. Kalau WhatsApp kemudian mengirim mapping-nya, perbarui kontak
@@ -513,6 +565,9 @@ class WhatsAppUnofficialService {
       sock.ev.on('messages.upsert', async ({ messages, type }) => {
         for (const msg of messages) {
           const jid = msg.key?.remoteJid;
+          logger.info(
+            `messages.upsert channel=${channelId} type=${type} jid=${jid} fromMe=${!!msg.key?.fromMe} hasMessage=${!!msg.message} stub=${msg.messageStubType ?? '-'}`
+          );
           if (!jid) continue;
           if (jid.endsWith('@g.us') || jid.endsWith('@broadcast')) continue;
 
@@ -708,7 +763,14 @@ class WhatsAppUnofficialService {
       const mediaPart = getMediaMessage(msg);
 
       // Reaction / protocol (hapus, edit, read receipt) bukan pesan chat.
-      if (!baileysType && !content) return;
+      if (!baileysType && !content) {
+        // Pesan kosong karena gagal didekripsi (Bad MAC / No session) terlihat
+        // di sini; tanpa log ini pesan hilang tanpa jejak.
+        logger.warn(
+          `Pesan diabaikan (tanpa isi/tipe tidak dikenal) channel=${channelId} id=${msgId} jid=${rawJid} hasMessage=${!!msg.message} stub=${msg.messageStubType ?? '-'} params=${JSON.stringify(msg.messageStubParameters ?? [])}`
+        );
+        return;
+      }
 
       if (mediaPart && baileysType) {
         try {
@@ -998,7 +1060,10 @@ class WhatsAppUnofficialService {
    * di HP) dan hapus kredensial, sehingga "Hubungkan ulang" wajib scan QR lagi.
    */
   async logout(channelId: string) {
+    // Batalkan start/reconnect yang sedang berjalan dan cegah yang baru.
+    this.logoutEpoch.set(channelId, (this.logoutEpoch.get(channelId) ?? 0) + 1);
     this.clearReconnect(channelId);
+    this.connecting.delete(channelId);
     this.presenceSubscribed.delete(channelId);
     const instance = this.clients.get(channelId);
     if (instance) {

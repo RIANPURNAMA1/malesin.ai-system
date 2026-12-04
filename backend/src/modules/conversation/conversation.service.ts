@@ -10,10 +10,20 @@ export class ConversationService {
     const { status, channelId, search, page = 1, limit = 20, labelId, agentId } = query;
     const skip = (page - 1) * limit;
 
+    // Kanal yang diatur "tidak tampil di Inbox" (metadata.hideFromInbox).
+    const companyChannels = await prisma.channel.findMany({
+      where: { companyId },
+      select: { id: true, metadata: true },
+    });
+    const hiddenChannelIds = companyChannels
+      .filter(c => (c.metadata as { hideFromInbox?: boolean } | null)?.hideFromInbox === true)
+      .map(c => c.id);
+
     const where: Prisma.ConversationWhereInput = {
       companyId,
+      ...(hiddenChannelIds.length && { channelId: { notIn: hiddenChannelIds } }),
       ...(status && { status: status as any }),
-      ...(channelId && { channelId }),
+      ...(channelId && !hiddenChannelIds.includes(channelId) && { channelId }),
       ...(labelId && { labels: { some: { labelId } } }),
       ...(agentId && { assignments: { some: { userId: agentId, unassignedAt: null } } }),
       ...(search && {

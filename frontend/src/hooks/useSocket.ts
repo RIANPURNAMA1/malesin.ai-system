@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSocketStore } from '../store/socket.store';
 import { useInboxStore } from '../store/inbox.store';
 import { useAuthStore } from '../store/auth.store';
-import { Message, Conversation, Notification, MessageStatus } from '../types';
+import { Message, Conversation, Notification, MessageStatus, Channel } from '../types';
 import { useNotificationStore, notificationLink } from '../store/notification.store';
 import { conversationService } from '../services/conversation.service';
 import toast from 'react-hot-toast';
@@ -32,6 +32,10 @@ export function useSocket() {
     };
 
     const handleConversationUpdated = (conv: Conversation) => {
+      // Kanal yang disembunyikan dari Inbox tidak ikut masuk daftar realtime.
+      const channels = qc.getQueryData<Channel[]>(['channels']);
+      const hidden = Array.isArray(channels) && channels.some(c => c.id === conv.channelId && c.metadata?.hideFromInbox === true);
+      if (hidden) return;
       upsertConversation(conv);
     };
 
