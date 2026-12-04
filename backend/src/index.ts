@@ -17,6 +17,7 @@ import { startScheduleChecker } from './queues/schedule.queue';
 import { startBroadcastEngine } from './modules/broadcast/broadcast.engine';
 import { startPipelineAutomation } from './modules/crm/pipeline.automation';
 import { aiFollowUpEngine } from './modules/ai-agent/ai-followup.engine';
+import { startAiResumeWatcher } from './modules/ai-agent/ai-takeover';
 import { whatsAppUnofficialService } from './modules/channel/whatsapp-unofficial.service';
 import logger from './utils/logger';
 
@@ -79,6 +80,7 @@ server.listen(PORT, () => {
   startBroadcastEngine();
   startPipelineAutomation();
   aiFollowUpEngine.start();
+  startAiResumeWatcher();
 
   // Pulihkan sesi WhatsApp Unofficial yang kredensialnya masih tersimpan di
   // disk, supaya device yang sudah terhubung tidak tampil disconnected

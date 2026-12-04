@@ -68,7 +68,25 @@ model User {
   @@unique([companyId, email])
   @@index([companyId])
   @@index([email])
+  sessions      UserSession[]
+
   @@map("users")
+}
+
+/// Sesi login per perangkat/browser. Refresh token membawa `sid` = id sesi ini,
+/// jadi beberapa perangkat bisa login bersamaan dan refresh paralel tidak saling
+/// membatalkan. Sesi hanya hilang lewat logout atau ganti password.
+model UserSession {
+  id         String   @id @default(uuid())
+  userId     String
+  userAgent  String?  @db.VarChar(255)
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_sessions")
 }
 
 model Channel {
@@ -367,6 +385,7 @@ model AiAgent {
   knowledge AiKnowledge[]
   media     AiMedia[]
   versions  AiAgentVersion[]
+  learningSuggestions AiLearningSuggestion[]
 
   @@index([companyId])
   @@map("ai_agents")
@@ -389,6 +408,30 @@ model AiAgentVersion {
   @@unique([agentId, version])
   @@index([agentId])
   @@map("ai_agent_versions")
+}
+
+/// Saran Q&A dari balasan admin manusia. Admin menyetujui dulu sebelum masuk
+/// Basis pengetahuan (status PENDING -> APPROVED / DISMISSED).
+model AiLearningSuggestion {
+  id             String    @id @default(uuid())
+  companyId      String
+  aiAgentId      String
+  conversationId String
+  /// Pesan balasan admin (OUTBOUND) sumber saran ini.
+  messageId      String    @unique
+  question       String    @db.Text
+  answer         String    @db.Text
+  status         String    @default("PENDING")
+  knowledgeId    String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  aiAgent AiAgent @relation(fields: [aiAgentId], references: [id], onDelete: Cascade)
+
+  @@index([aiAgentId, status])
+  @@index([companyId])
+  @@map("ai_learning_suggestions")
 }
 
 model AiKnowledge {

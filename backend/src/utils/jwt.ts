@@ -6,6 +6,8 @@ export interface JwtPayload {
   userId: string;
   companyId: string;
   role: string;
+  /** Id sesi login (UserSession) — hanya ada di refresh token. */
+  sid?: string;
 }
 
 export function signAccessToken(payload: JwtPayload): string {
@@ -14,9 +16,14 @@ export function signAccessToken(payload: JwtPayload): string {
   });
 }
 
-export function signRefreshToken(payload: JwtPayload): string {
-  return jwt.sign(payload, process.env.JWT_REFRESH_SECRET!, {
-    expiresIn: (process.env.JWT_REFRESH_EXPIRES_IN || '7d') as ExpiresIn,
+/**
+ * Refresh token diperpanjang setiap kali dipakai (sliding), jadi user baru
+ * logout kalau tidak membuka aplikasi sama sekali selama masa berlaku ini.
+ */
+export function signRefreshToken(payload: JwtPayload, sid?: string): string {
+  const { userId, companyId, role } = payload;
+  return jwt.sign(sid ? { userId, companyId, role, sid } : { userId, companyId, role }, process.env.JWT_REFRESH_SECRET!, {
+    expiresIn: (process.env.JWT_REFRESH_EXPIRES_IN || '365d') as ExpiresIn,
   });
 }
 

@@ -31,11 +31,14 @@ export class ConversationController {
     } catch (err) { next(err); }
   }
 
-  /** Jeda / lanjutkan balasan AI untuk percakapan ini. Body: { paused: boolean } */
+  /**
+   * Jeda / lanjutkan balasan AI untuk percakapan ini.
+   * Body: { paused: boolean, minutes?: number } — minutes > 0 = AI aktif lagi otomatis setelahnya.
+   */
   async setAiPaused(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       await conversationService.findById(req.user!.companyId, req.params.id);
-      const aiPausedUntil = await setAiPaused(req.params.id, !!req.body.paused);
+      const aiPausedUntil = await setAiPaused(req.params.id, !!req.body.paused, req.body.minutes);
       success(res, { aiPausedUntil }, req.body.paused ? 'AI dijeda' : 'AI diaktifkan');
     } catch (err) { next(err); }
   }

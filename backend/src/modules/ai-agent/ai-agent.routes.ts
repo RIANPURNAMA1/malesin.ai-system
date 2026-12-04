@@ -4,6 +4,7 @@ import { authenticate, authorize } from '../../middlewares/auth.middleware';
 import knowledgeRoutes from '../knowledge/knowledge.routes';
 import mediaRoutes from '../ai-media/ai-media.routes';
 import { aiEvaluationService } from './ai-evaluation.service';
+import { aiLearningService } from './ai-learning.service';
 import { success } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
 
@@ -49,6 +50,23 @@ router.get('/:id/evaluation/replies/:messageId/context', (req: AuthRequest, res,
 router.post('/:id/evaluation/review/:messageId', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
   aiEvaluationService.review(req.user!.companyId, req.params.id, req.params.messageId, req.user!.userId, req.body ?? {})
     .then(data => success(res, data, data.knowledgeId ? 'Koreksi disimpan ke Basis pengetahuan' : 'Penilaian disimpan')).catch(next);
+});
+
+// Saran Q&A dari balasan admin manusia (perlu persetujuan sebelum dipakai AI).
+router.get('/:id/learning', (req: AuthRequest, res, next) => {
+  aiLearningService.list(req.user!.companyId, req.params.id, {
+    status: typeof req.query.status === 'string' ? req.query.status : undefined,
+    limit: Number(req.query.limit) || 30,
+    offset: Number(req.query.offset) || 0,
+  }).then(data => success(res, data)).catch(next);
+});
+router.post('/:id/learning/:suggestionId/approve', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
+  aiLearningService.approve(req.user!.companyId, req.params.id, req.params.suggestionId, req.user!.userId, req.body ?? {})
+    .then(data => success(res, data, 'Disimpan ke Basis pengetahuan')).catch(next);
+});
+router.post('/:id/learning/:suggestionId/dismiss', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
+  aiLearningService.dismiss(req.user!.companyId, req.params.id, req.params.suggestionId, req.user!.userId)
+    .then(data => success(res, data, 'Saran diabaikan')).catch(next);
 });
 
 router.get('/', ctrl.findAll.bind(ctrl));

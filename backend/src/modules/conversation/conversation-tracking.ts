@@ -9,11 +9,15 @@ export type MessageSource = 'AI' | 'AGENT' | 'BROADCAST' | 'SYSTEM' | 'DEVICE';
  * - handledBy: AI bila dibalas AI; HUMAN bila agen / HP membalas (menimpa AI).
  * - handedToHumanAt: balasan manusia pertama (serah terima AI → agen).
  */
-export async function trackOutbound(conversationId: string, source: MessageSource, content?: string | null) {
+export async function trackOutbound(conversationId: string, source: MessageSource, content?: string | null, messageId?: string | null) {
   if (source === 'BROADCAST' || source === 'SYSTEM') return;
   // Otomasi pipeline CRM (dibalas / info pembayaran dikirim). Dynamic import: hindari circular.
   void import('../crm/pipeline.automation').then(m => m.onOutbound(conversationId, content)).catch(() => undefined);
   const human = source === 'AGENT' || source === 'DEVICE';
+  // Balasan manusia jadi saran Q&A untuk AI (perlu disetujui admin). Dynamic import: hindari circular.
+  if (human && messageId) {
+    void import('../ai-agent/ai-learning.service').then(m => m.aiLearningService.captureHumanReply(conversationId, messageId)).catch(() => undefined);
+  }
   const now = new Date();
   await prisma.$transaction([
     prisma.conversation.updateMany({ where: { id: conversationId, firstResponseAt: null }, data: { firstResponseAt: now } }),

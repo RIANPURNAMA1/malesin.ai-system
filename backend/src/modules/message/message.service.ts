@@ -103,7 +103,7 @@ export class MessageService {
       data: { lastMessage: content || fileName || 'Media', lastMessageAt: new Date() },
     });
 
-    await trackOutbound(conversationId, msgSource, content).catch(() => undefined);
+    await trackOutbound(conversationId, msgSource, content, message.id).catch(() => undefined);
 
     const io = getIO();
     io.to(`company:${companyId}`).emit('message:new', { conversationId, message });

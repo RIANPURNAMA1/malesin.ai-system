@@ -886,7 +886,7 @@ class WhatsAppUnofficialService {
       // dari aplikasi tidak di-echo), berarti manusia sedang menangani chat ini.
       if (isOutbound) {
         void import('../ai-agent/ai-takeover').then(m => m.markHumanActivity(conversation.id)).catch(() => undefined);
-        void import('../conversation/conversation-tracking').then(m => m.trackOutbound(conversation.id, 'DEVICE', content)).catch(() => undefined);
+        void import('../conversation/conversation-tracking').then(m => m.trackOutbound(conversation.id, 'DEVICE', content, message.id)).catch(() => undefined);
       }
       if (!isOutbound) {
         // Pipeline CRM: lead baru / aktivitas / pembacaan AI (bukan grup & bukan nomor sendiri).

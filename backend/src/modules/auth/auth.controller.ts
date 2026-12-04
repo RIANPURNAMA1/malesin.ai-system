@@ -23,7 +23,7 @@ export class AuthController {
 
   async login(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = await authService.login(req.body, req.headers['x-company-slug'] as string);
+      const data = await authService.login(req.body, req.headers['x-company-slug'] as string, req.headers['user-agent']);
       success(res, data, 'Login successful');
     } catch (err) {
       next(err);
@@ -41,7 +41,7 @@ export class AuthController {
 
   async logout(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      await authService.logout(req.user!.userId);
+      await authService.logout(req.user!.userId, typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : undefined);
       success(res, null, 'Logged out');
     } catch (err) {
       next(err);

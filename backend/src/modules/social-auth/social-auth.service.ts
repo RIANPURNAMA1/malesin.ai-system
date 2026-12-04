@@ -101,9 +101,9 @@ export class SocialAuthService {
 
     const payload = { userId: user.id, companyId: user.companyId, role: user.role };
     const accessToken = signAccessToken(payload);
-    const refreshToken = signRefreshToken(payload);
-
-    await prisma.user.update({ where: { id: user.id }, data: { refreshToken } });
+    // Sesi login per perangkat (lihat AuthService.refresh).
+    const session = await prisma.userSession.create({ data: { userId: user.id }, select: { id: true } });
+    const refreshToken = signRefreshToken(payload, session.id);
 
     const { password, refreshToken: _rt, facebookAccessToken: _fat, ...safeUser } = user;
     void password;
