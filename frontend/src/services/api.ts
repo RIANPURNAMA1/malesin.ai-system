@@ -17,6 +17,42 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/**
+ * Satu proses refresh untuk semua request yang gagal bersamaan. Tanpa ini,
+ * setelah lama idle beberapa request 401 sekaligus memanggil /auth/refresh
+ * paralel dan salah satunya bisa gagal lalu memaksa logout.
+ */
+let refreshing: Promise<string> | null = null;
+
+/** Error dari refresh yang memang berarti sesi tidak berlaku lagi (bukan gangguan jaringan / server). */
+class SessionExpiredError extends Error {}
+
+function refreshAccessToken(): Promise<string> {
+  if (!refreshing) {
+    refreshing = (async () => {
+      // Ambil dari localStorage: tab lain mungkin sudah memperbarui token.
+      const refreshToken = localStorage.getItem('refreshToken');
+      if (!refreshToken) throw new SessionExpiredError('No refresh token available');
+      try {
+        const { data } = await axios.post(`${BASE_URL}/auth/refresh`, { refreshToken });
+        const accessToken = data.data.accessToken as string;
+        const newRefreshToken = data.data.refreshToken as string;
+
+        // Sinkronkan ke store, kalau tidak socket.io tetap memakai token lama
+        // yang sudah expired sehingga event realtime tidak pernah diterima.
+        const { useAuthStore } = await import('../store/auth.store');
+        useAuthStore.getState().setTokens(accessToken, newRefreshToken);
+        return accessToken;
+      } catch (err: any) {
+        const status = err?.response?.status;
+        if (status === 401 || status === 403) throw new SessionExpiredError('Session expired');
+        throw err; // backend mati / restart / jaringan putus: sesi tetap disimpan
+      }
+    })().finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
 api.interceptors.response.use(
   (res) => res,
   async (error) => {
@@ -28,26 +64,19 @@ api.interceptors.response.use(
     if (status === 401 && original && !original._retry && !isAuthRequest) {
       original._retry = true;
       try {
-        const refreshToken = localStorage.getItem('refreshToken');
-        if (!refreshToken) throw new Error('No refresh token available');
-
-        const { data } = await axios.post(`${BASE_URL}/auth/refresh`, { refreshToken });
-        const accessToken = data.data.accessToken as string;
-        const newRefreshToken = data.data.refreshToken as string;
-
-        // Sinkronkan ke store, kalau tidak socket.io tetap memakai token lama
-        // yang sudah expired sehingga event realtime tidak pernah diterima.
-        const { useAuthStore } = await import('../store/auth.store');
-        useAuthStore.getState().setTokens(accessToken, newRefreshToken);
-
+        const accessToken = await refreshAccessToken();
         original.headers = original.headers || {};
         original.headers.Authorization = `Bearer ${accessToken}`;
         return api(original);
-      } catch {
-        const { useAuthStore } = await import('../store/auth.store');
-        useAuthStore.getState().clearSession();
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
+      } catch (err) {
+        // Logout paksa HANYA kalau server menolak sesi (logout di tempat lain,
+        // ganti password, akun nonaktif). Gangguan jaringan tidak me-logout.
+        if (err instanceof SessionExpiredError) {
+          const { useAuthStore } = await import('../store/auth.store');
+          useAuthStore.getState().clearSession();
+          if (window.location.pathname !== '/login') {
+            window.location.href = '/login';
+          }
         }
       }
     }

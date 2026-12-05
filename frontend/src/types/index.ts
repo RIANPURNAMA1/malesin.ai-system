@@ -275,6 +275,50 @@ export interface AiReplyReview {
 
 export type AiCorrectionTarget = 'qa' | 'instruction';
 
+export type AiOrchestrationTrigger = 'keyword' | 'stage' | 'label';
+
+export interface AiOrchestrationRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  trigger: AiOrchestrationTrigger;
+  keywords: string[];
+  stageIds: string[];
+  labelIds: string[];
+  targetAgentId: string | null;
+  transitionMessage: string;
+}
+
+export interface AiOrchestrationConfig {
+  enabled: boolean;
+  rules: AiOrchestrationRule[];
+  maxHandoffs: number;
+}
+
+/** Agent yang sedang menangani percakapan (conversation.metadata.aiOrchestration). */
+export interface AiOrchestrationState {
+  activeAgentId: string;
+  activeAgentName: string;
+  since: string;
+  handoffs: { from: string; fromName: string; to: string; toName: string; reason: string; at: string; by?: 'rule' | 'manual' }[];
+}
+
+export type AiLearningStatus = 'PENDING' | 'APPROVED' | 'DISMISSED';
+
+/** Saran Q&A dari balasan admin manusia, menunggu persetujuan sebelum dipakai AI. */
+export interface AiLearningSuggestion {
+  id: string;
+  conversationId: string;
+  messageId: string;
+  question: string;
+  answer: string;
+  status: AiLearningStatus;
+  knowledgeId: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  contactName: string | null;
+}
+
 export interface AiReplyContextMessage {
   id: string;
   direction: 'INBOUND' | 'OUTBOUND';

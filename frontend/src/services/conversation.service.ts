@@ -16,9 +16,13 @@ export const conversationService = {
   updateStatus: (id: string, status: string) =>
     api.patch(`/conversations/${id}/status`, { status }).then(r => r.data),
 
-  /** Jeda (true) / lanjutkan (false) balasan AI di percakapan ini. */
-  setAiPaused: (id: string, paused: boolean) =>
-    api.post(`/conversations/${id}/ai`, { paused }).then(r => r.data),
+  /** Jeda (true) / lanjutkan (false) balasan AI. minutes > 0 = AI aktif lagi otomatis setelahnya. */
+  setAiPaused: (id: string, paused: boolean, minutes?: number | null) =>
+    api.post(`/conversations/${id}/ai`, { paused, minutes: minutes ?? undefined }).then(r => r.data),
+
+  /** Ganti AI agent yang menangani percakapan (null = kembali ke agent utama kanal). */
+  setAiAgent: (id: string, agentId: string | null) =>
+    api.post(`/conversations/${id}/ai-agent`, { agentId }).then(r => r.data),
 
   assign: (id: string, userId: string) =>
     api.post(`/conversations/${id}/assign`, { userId }).then(r => r.data),

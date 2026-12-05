@@ -7,6 +7,7 @@ import { AiBehavior, aiBehaviorOf, isAiPaused, setAiPaused } from './ai-takeover
 import { normalizeRoutingConfig, decideRouting } from './ai-routing.config';
 import { escalateConversation, applyRoutingRules, aiReplyLimitReached } from './ai-routing.service';
 import { whatsAppUnofficialService } from '../channel/whatsapp-unofficial.service';
+import { resolveConversationAgent, handoffContext } from './ai-orchestration';
 import {
   buildConversationStateContext,
   extractCustomerData,
@@ -188,7 +189,7 @@ class AiAutoReplyService {
 
     const flags = channelFlags(channel.metadata);
     if (!flags.aiEnabled) return { replied: false, reason: 'ai-disabled', imagesSent: 0, imagesFailed: 0 };
-    const agent = flags.aiAgentId
+    const primaryAgent = flags.aiAgentId
       ? await prisma.aiAgent.findFirst({
           where: { id: flags.aiAgentId, companyId: input.companyId, isActive: true },
         })
@@ -197,7 +198,7 @@ class AiAutoReplyService {
           orderBy: { createdAt: 'asc' },
         });
 
-    if (!agent) return { replied: false, reason: 'no-active-agent', imagesSent: 0, imagesFailed: 0 };
+    if (!primaryAgent) return { replied: false, reason: 'no-active-agent', imagesSent: 0, imagesFailed: 0 };
 
     // Human takeover: percakapan sedang ditangani manusia → AI diam.
     const conversation = await prisma.conversation.findUnique({
@@ -211,6 +212,19 @@ class AiAutoReplyService {
     if (isAiPaused(conversation?.metadata)) {
       return { replied: false, reason: 'human-takeover', imagesSent: 0, imagesFailed: 0 };
     }
+
+    // --- Orkestrasi: agent aktif percakapan / serah terima ke agent spesialis ---
+    const { agent, handoff } = await resolveConversationAgent({
+      companyId: input.companyId,
+      conversationId: input.conversationId,
+      contactId: conversation?.contactId ?? null,
+      primary: primaryAgent,
+      text,
+      metadata: conversation?.metadata,
+    }).catch((err) => {
+      logger.warn('Orkestrasi AI gagal, memakai agent utama', { conversationId: input.conversationId, error: err instanceof Error ? err.message : String(err) });
+      return { agent: primaryAgent, handoff: null };
+    });
 
     // --- Aksi AI & routing: batas wewenang, eskalasi, aturan routing ---
     const routing = normalizeRoutingConfig(agent.routingConfig);
@@ -291,6 +305,20 @@ class AiAutoReplyService {
       }
     }
 
+    // Pesan transisi serah terima (dikirim atas nama agent baru).
+    const transition = handoff?.rule.transitionMessage.trim();
+    if (transition && !welcomeSent && (await pacer.beforeSend(transition))) {
+      try {
+        await messageServiceInstance.sendMessage(input.companyId, input.conversationId, null,
+          { type: 'TEXT', content: transition }, { source: 'AI', aiAgentId: agent.id });
+      } catch (err) {
+        logger.error('Pesan transisi orkestrasi gagal dikirim', {
+          conversationId: input.conversationId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
     // Aturan routing dengan pesan tetap: dikirim menggantikan balasan AI.
     if (ruleReply) {
       let sent = false;
@@ -321,7 +349,8 @@ class AiAutoReplyService {
     const state = await readAiState(input.conversationId);
     const customerData = extractCustomerData(history, text);
     const previousReplies = await loadRecentAssistantReplies(input.conversationId, 2);
-    const conversationContext = buildConversationStateContext({ customerData, state });
+    const stateContext = buildConversationStateContext({ customerData, state });
+    const conversationContext = handoff ? [stateContext, handoffContext(handoff)].filter(Boolean).join('\n\n') : stateContext;
 
     const agentConfig = {
       id: agent.id,

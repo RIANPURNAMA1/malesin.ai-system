@@ -374,6 +374,8 @@ model AiAgent {
   followUpConfig Json?
   /// Aksi AI & routing: { rules[], escalation, limits }
   routingConfig  Json?
+  /// Orkestrasi multi-agent: { enabled, rules[], handoff } — serah terima ke agent lain.
+  orchestrationConfig Json?
   version      Int        @default(1)
   temperature  Float      @default(0.7)
   maxTokens    Int        @default(1024)

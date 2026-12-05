@@ -12,7 +12,8 @@ export const authService = {
   login: (payload: LoginPayload) =>
     api.post<ApiResponse<AuthData>>('/auth/login', payload).then(r => r.data.data),
 
-  logout: () => api.post('/auth/logout'),
+  /** Logout perangkat ini saja (sesi lain tetap login). */
+  logout: () => api.post('/auth/logout', { refreshToken: localStorage.getItem('refreshToken') }),
 
   profile: () => api.get<ApiResponse<User>>('/auth/profile').then(r => r.data.data),
 

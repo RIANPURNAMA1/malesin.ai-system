@@ -22,6 +22,7 @@ export interface ChannelSettings {
   typingSpeed: string;
   humanTakeover: boolean;
   takeoverMinutes: string;
+  resumeReplyPending: boolean;
   /** Tampilkan percakapan kanal ini di Inbox (metadata.hideFromInbox = kebalikannya). */
   showInInbox: boolean;
 }
@@ -39,6 +40,7 @@ export function readChannelSettings(ch: Channel): ChannelSettings {
     typingSpeed: str(b.typingSpeed, 15),
     humanTakeover: b.humanTakeover !== false,
     takeoverMinutes: str(b.takeoverMinutes, 30),
+    resumeReplyPending: b.resumeReplyPending !== false,
     showInInbox: m.hideFromInbox !== true,
     aiValue: m.aiEnabled === false ? 'off' : m.aiAgentId || '',
     agentIds: Array.isArray(r.agentIds) ? r.agentIds : [],
@@ -127,6 +129,7 @@ export default function ChannelSettingsModal({ channel, onClose }: { channel: Ch
             typingSpeed: Math.max(3, Number(s.typingSpeed) || 15),
             humanTakeover: s.humanTakeover,
             takeoverMinutes: Math.max(0, Number(s.takeoverMinutes) || 0),
+            resumeReplyPending: s.resumeReplyPending,
           },
         },
       }),
@@ -210,7 +213,13 @@ export default function ChannelSettingsModal({ channel, onClose }: { channel: Ch
                 <label className="flex items-center gap-2 text-xs text-gray-500">
                   AI dijeda selama
                   <input type="number" min={0} value={s.takeoverMinutes} onChange={e => set('takeoverMinutes', e.target.value)} className={`${FIELD} w-24`} />
-                  menit (0 = sampai diaktifkan lagi)
+                  menit setelah balasan terakhir admin, lalu aktif lagi otomatis (0 = sampai diaktifkan lagi)
+                </label>
+              )}
+              {s.humanTakeover && Number(s.takeoverMinutes) > 0 && (
+                <label className="flex items-center gap-2 text-xs text-gray-500">
+                  <input type="checkbox" checked={s.resumeReplyPending} onChange={e => set('resumeReplyPending', e.target.checked)} />
+                  Saat AI aktif lagi, langsung balas pesan pelanggan yang belum terjawab
                 </label>
               )}
             </div>

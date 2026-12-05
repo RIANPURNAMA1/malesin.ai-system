@@ -5,6 +5,7 @@ import knowledgeRoutes from '../knowledge/knowledge.routes';
 import mediaRoutes from '../ai-media/ai-media.routes';
 import { aiEvaluationService } from './ai-evaluation.service';
 import { aiLearningService } from './ai-learning.service';
+import { getOrchestration, saveOrchestration } from './ai-orchestration';
 import { success } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
 
@@ -50,6 +51,15 @@ router.get('/:id/evaluation/replies/:messageId/context', (req: AuthRequest, res,
 router.post('/:id/evaluation/review/:messageId', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
   aiEvaluationService.review(req.user!.companyId, req.params.id, req.params.messageId, req.user!.userId, req.body ?? {})
     .then(data => success(res, data, data.knowledgeId ? 'Koreksi disimpan ke Basis pengetahuan' : 'Penilaian disimpan')).catch(next);
+});
+
+// Orkestrasi multi-agent (serah terima ke agent lain).
+router.get('/:id/orchestration', (req: AuthRequest, res, next) => {
+  getOrchestration(req.user!.companyId, req.params.id).then(data => success(res, data)).catch(next);
+});
+router.put('/:id/orchestration', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
+  saveOrchestration(req.user!.companyId, req.params.id, req.body ?? {})
+    .then(data => success(res, data, 'Pengaturan orkestrasi disimpan')).catch(next);
 });
 
 // Saran Q&A dari balasan admin manusia (perlu persetujuan sebelum dipakai AI).

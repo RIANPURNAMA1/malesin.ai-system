@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import ChatMenu from './ChatMenu';
+import AiPauseControl from './AiPauseControl';
+import AiAgentSwitcher from './AiAgentSwitcher';
 import { Send, Paperclip, CheckCheck, Check, Clock, X, UserPlus, ChevronDown, ChevronLeft, Bot, Loader2, MessageSquareOff } from 'lucide-react';
 import { format } from 'date-fns';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -93,14 +95,6 @@ export default function ChatWindow({ conversationId, onOpenDetail, onBack }: Pro
     socket.on('conversation:ai-status', onAiStatus);
     return () => { socket.off('conversation:ai-status', onAiStatus); };
   }, [socket, conversationId]);
-  const toggleAi = useMutation({
-    mutationFn: (paused: boolean) => conversationService.setAiPaused(conversationId, paused),
-    onSuccess: (_r, paused) => {
-      qc.invalidateQueries({ queryKey: ['conversation', conversationId] });
-      toast.success(paused ? 'AI dijeda untuk percakapan ini' : 'AI aktif kembali');
-    },
-    onError: () => toast.error('Gagal mengubah status AI'),
-  });
   // Agen mengetik → beri tahu server (maks. tiap 3 detik) supaya AI berhenti membalas.
   const handleTextChange = (value: string) => {
     setText(value);
@@ -142,6 +136,9 @@ export default function ChatWindow({ conversationId, onOpenDetail, onBack }: Pro
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {!contactAiDisabled && (
+            <AiAgentSwitcher conversationId={conversationId} state={(conv as any).metadata?.aiOrchestration ?? null} />
+          )}
           {(() => {
             if (contactAiDisabled) {
               return (
@@ -153,22 +150,11 @@ export default function ChatWindow({ conversationId, onOpenDetail, onBack }: Pro
                 </span>
               );
             }
-            const until = (conv as any).metadata?.aiPausedUntil as string | null | undefined;
-            const aiPaused = until === 'manual' || (!!until && new Date(until).getTime() > Date.now());
-            const title = aiPaused
-              ? until === 'manual' ? 'AI dijeda sampai diaktifkan lagi. Klik untuk mengaktifkan.' : `AI dijeda sampai ${format(new Date(until!), 'HH:mm')}. Klik untuk mengaktifkan.`
-              : 'AI membalas otomatis. Klik untuk menjeda.';
             return (
-              <button
-                onClick={() => toggleAi.mutate(!aiPaused)}
-                disabled={toggleAi.isPending}
-                title={title}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
-                  aiPaused ? 'bg-amber-50 text-amber-700 hover:bg-amber-100' : 'bg-primary/10 text-primary hover:bg-primary/15'
-                }`}
-              >
-                <Bot className="w-3.5 h-3.5" /> {aiPaused ? 'AI dijeda' : 'AI aktif'}
-              </button>
+              <AiPauseControl
+                conversationId={conversationId}
+                pausedUntil={(conv as any).metadata?.aiPausedUntil as string | null | undefined}
+              />
             );
           })()}
           <StatusDropdown current={conv.status} onUpdate={s => updateStatus.mutate(s)} />

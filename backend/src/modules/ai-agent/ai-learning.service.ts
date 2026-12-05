@@ -1,6 +1,7 @@
 import prisma from '../../config/database';
 import { createError } from '../../middlewares/error.middleware';
 import logger from '../../utils/logger';
+import { readOrchestrationState } from './ai-orchestration';
 
 /**
  * Belajar dari balasan admin manusia (mode persetujuan).
@@ -57,10 +58,15 @@ class AiLearningService {
 
     const conversation = await prisma.conversation.findUnique({
       where: { id: conversationId },
-      select: { companyId: true, channel: { select: { metadata: true } } },
+      select: { companyId: true, metadata: true, channel: { select: { metadata: true } } },
     });
     if (!conversation) return;
-    const agentId = await this.resolveAgentId(conversation.companyId, conversation.channel?.metadata);
+    // Orkestrasi: saran masuk ke agent yang sedang menangani percakapan.
+    const activeAgentId = readOrchestrationState(conversation.metadata)?.activeAgentId;
+    const activeAgent = activeAgentId
+      ? await prisma.aiAgent.findFirst({ where: { id: activeAgentId, companyId: conversation.companyId }, select: { id: true } })
+      : null;
+    const agentId = activeAgent?.id ?? (await this.resolveAgentId(conversation.companyId, conversation.channel?.metadata));
     if (!agentId) return;
 
     // Pesan pelanggan setelah balasan keluar sebelumnya = pertanyaan yang dijawab admin.

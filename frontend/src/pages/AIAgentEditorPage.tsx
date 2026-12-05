@@ -9,6 +9,7 @@ import FollowUpTab from './ai-agent-editor/FollowUpTab';
 import RoutingTab from './ai-agent-editor/RoutingTab';
 import EvaluationTab from './ai-agent-editor/EvaluationTab';
 import PlaceholderTabs from './ai-agent-editor/PlaceholderTabs';
+import OrchestrationTab from './ai-agent-editor/OrchestrationTab';
 
 export default function AIAgentEditorPage() {
   const ed = useAgentEditor();
@@ -79,6 +80,7 @@ export default function AIAgentEditorPage() {
         {tab === 'config' && <ConfigTab ed={ed} />}
         {tab === 'followup' && <FollowUpTab ed={ed} />}
         {tab === 'routing' && <RoutingTab ed={ed} />}
+        {tab === 'orchestration' && <OrchestrationTab ed={ed} />}
         {tab === 'evaluation' && <EvaluationTab ed={ed} />}
         {tab === 'knowledge' && <KnowledgeTab ed={ed} />}
         {tab === 'test' && <TestTab ed={ed} />}

@@ -1,5 +1,5 @@
 import api from './api';
-import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage } from '../types';
+import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig } from '../types';
 
 export const messageService = {
   list: (conversationId: string, page = 1, limit = 50) =>
@@ -147,6 +147,21 @@ export const aiAgentService = {
   reviewReply: (id: string, messageId: string, payload: AiReviewPayload = { verdict: 'ignored' }) =>
     api.post<ApiResponse<{ messageId: string; verdict: AiReviewVerdict; knowledgeId: string | null }>>(
       `/ai-agents/${id}/evaluation/review/${messageId}`, payload).then(r => r.data.data),
+
+  /** Orkestrasi multi-agent: aturan serah terima + daftar agent lain sebagai tujuan. */
+  orchestration: (id: string) =>
+    api.get<ApiResponse<{ config: AiOrchestrationConfig; agents: { id: string; name: string; isActive: boolean; description?: string | null }[] }>>(
+      `/ai-agents/${id}/orchestration`).then(r => r.data.data),
+  saveOrchestration: (id: string, config: AiOrchestrationConfig) =>
+    api.put<ApiResponse<AiOrchestrationConfig>>(`/ai-agents/${id}/orchestration`, config).then(r => r.data.data),
+
+  /** Saran Q&A dari balasan admin manusia (perlu disetujui sebelum masuk Basis pengetahuan). */
+  learningSuggestions: (id: string, params: { status: AiLearningStatus; limit?: number; offset?: number }) =>
+    api.get<ApiResponse<{ items: AiLearningSuggestion[]; total: number; pending: number }>>(`/ai-agents/${id}/learning`, { params }).then(r => r.data.data),
+  approveSuggestion: (id: string, suggestionId: string, payload: { question: string; answer: string }) =>
+    api.post<ApiResponse<AiLearningSuggestion>>(`/ai-agents/${id}/learning/${suggestionId}/approve`, payload).then(r => r.data.data),
+  dismissSuggestion: (id: string, suggestionId: string) =>
+    api.post<ApiResponse<AiLearningSuggestion>>(`/ai-agents/${id}/learning/${suggestionId}/dismiss`).then(r => r.data.data),
 };
 
 /** Upload gambar lepas → link URL publik (untuk ditempel di Knowledge / Pesan Sambutan). */

@@ -34,8 +34,21 @@ export const useSocketStore = create<SocketState>((set, get) => ({
       auth: { token },
       transports: ['websocket', 'polling'],
       reconnection: true,
-      reconnectionAttempts: 10,
+      // Terus coba sambung (mis. backend restart / laptop sleep lama).
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
+      reconnectionDelayMax: 10000,
+    });
+
+    // Token access kedaluwarsa saat lama idle: socket ditolak server. Picu
+    // refresh lewat request API biasa (interceptor), lalu useSocket menyambung
+    // ulang dengan token baru. Bukan alasan untuk logout.
+    let lastAuthRetry = 0;
+    socket.on('connect_error', (err: Error) => {
+      if (!/unauthorized|token invalid/i.test(err?.message || '')) return;
+      if (Date.now() - lastAuthRetry < 30_000) return;
+      lastAuthRetry = Date.now();
+      void import('../services/auth.service').then(m => m.authService.profile()).catch(() => undefined);
     });
 
     socket.on('connect', () => set({ connected: true }));
