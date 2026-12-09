@@ -1,6 +1,7 @@
+import { ReactNode } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Avatar } from '../../components/ui/index';
-import { analyticsApi, AnalyticsFilters, COLORS, hms, pct, shortDate } from './api';
+import { analyticsApi, AnalyticsFilters, AiUsageStats, COLORS, hms, pct, shortDate, tokens, usd } from './api';
 import { Card, Stat, Loading, DailyBars, Donut, BarList, Empty } from './ui';
 
 export function AiTab({ filters }: { filters: AnalyticsFilters }) {
@@ -32,6 +33,83 @@ export function AiTab({ filters }: { filters: AnalyticsFilters }) {
         <BarList items={data.perAgent.map(a => ({ name: a.name, value: a.replies }))} />
       </Card>
       <p className="text-xs text-gray-400">Data AI dicatat sejak fitur penanda sumber pesan aktif; balasan AI yang lebih lama tidak terhitung.</p>
+      <AiUsageSection filters={filters} />
+    </div>
+  );
+}
+
+const SOURCE_LABEL: Record<string, string> = {
+  PLAYGROUND: 'Uji Agent', AUTO_REPLY: 'Auto-reply', FOLLOW_UP: 'Follow-up', CRM_PIPELINE: 'Analisis pipeline CRM', OTHER: 'Lainnya',
+};
+
+function UsageTable({ rows, first }: { rows: (AiUsageStats & { key: string; label: ReactNode })[]; first: string }) {
+  if (!rows.length) return <Empty />;
+  return (
+    <div className="-mx-4 overflow-x-auto">
+      <table className="w-full min-w-[560px] text-sm">
+        <thead className="bg-gray-50 text-left text-xs text-gray-500">
+          <tr>{[first, 'Panggilan', 'Token input', 'Token output', 'Total token', 'Biaya'].map(h => <th key={h} className="px-4 py-2 font-medium">{h}</th>)}</tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100">
+          {rows.map(r => (
+            <tr key={r.key}>
+              <td className="px-4 py-2 font-medium text-gray-800">{r.label}</td>
+              <td className="px-4 py-2 text-gray-700">{tokens(r.calls)}</td>
+              <td className="px-4 py-2 text-gray-700">{tokens(r.inputTokens)}</td>
+              <td className="px-4 py-2 text-gray-700">{tokens(r.outputTokens)}</td>
+              <td className="px-4 py-2 text-gray-700">{tokens(r.totalTokens)}</td>
+              <td className="px-4 py-2 font-medium text-gray-800">{usd(r.costUsd)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AiUsageSection({ filters }: { filters: AnalyticsFilters }) {
+  const { data, isLoading } = useQuery({ queryKey: ['an-ai-usage', filters], queryFn: () => analyticsApi.aiUsage(filters), placeholderData: keepPreviousData });
+  if (isLoading || !data) return <Loading />;
+  const t = data.totals;
+  const unpriced = data.perModel.filter(m => !m.priced);
+  return (
+    <div className="space-y-4 border-t border-gray-100 pt-4">
+      <h3 className="text-sm font-semibold text-gray-800">Pemakaian token & biaya AI</h3>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+        <Stat label="Estimasi biaya" value={usd(t.costUsd)} sub="USD, harga standar provider" accent={COLORS.red} />
+        <Stat label="Total token" value={tokens(t.totalTokens)} sub={`${tokens(t.inputTokens)} input · ${tokens(t.outputTokens)} output`} accent={COLORS.violet} />
+        <Stat label="Panggilan AI" value={tokens(t.calls)} sub="request ke provider" />
+        <Stat label="Rata-rata per panggilan" value={t.calls ? tokens(Math.round(t.totalTokens / t.calls)) : '–'} sub={t.calls ? `${usd(t.costUsd / t.calls)} / panggilan` : 'token'} />
+      </div>
+      <Card title="Token per hari" right={`${usd(t.costUsd)} pada rentang ini`}>
+        <DailyBars
+          data={data.daily.map(d => ({ ...d, label: shortDate(d.date) }))}
+          x="label"
+          series={[
+            { key: 'inputTokens', name: 'Token input', color: COLORS.primary },
+            { key: 'outputTokens', name: 'Token output', color: COLORS.violet },
+          ]}
+        />
+      </Card>
+      <Card title="Per AI Agent">
+        <UsageTable first="Agent" rows={data.perAgent.map(a => ({ ...a, key: a.id, label: a.name }))} />
+      </Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Per model">
+          <UsageTable first="Model" rows={data.perModel.map(m => ({
+            ...m,
+            key: `${m.provider}:${m.model}`,
+            label: <span>{m.model}<span className="ml-1 text-[11px] font-normal text-gray-400">{m.provider}{m.priced ? '' : ' · harga ?'}</span></span>,
+          }))} />
+        </Card>
+        <Card title="Per sumber">
+          <UsageTable first="Sumber" rows={data.perSource.map(s => ({ ...s, key: s.source, label: SOURCE_LABEL[s.source] ?? s.source }))} />
+        </Card>
+      </div>
+      <p className="text-xs text-gray-400">
+        Token dicatat sejak fitur ini aktif. Biaya adalah estimasi dari harga standar provider (tanpa diskon cache/batch); tagihan resmi tetap di dashboard provider.
+        {unpriced.length > 0 && ` Harga belum diketahui untuk: ${unpriced.map(m => m.model).join(', ')} (biaya dihitung $0).`}
+      </p>
     </div>
   );
 }

@@ -14,7 +14,7 @@ export interface AnalyticsQuery { from?: string; to?: string; channelId?: string
 export interface SlaSettings { firstResponseMinutes: number; resolutionHours: number }
 export const DEFAULT_SLA: SlaSettings = { firstResponseMinutes: 5, resolutionHours: 24 };
 
-const dayKey = (d: Date) => new Date(d.getTime() + TZ_OFFSET_MS).toISOString().slice(0, 10);
+export const dayKey = (d: Date) => new Date(d.getTime() + TZ_OFFSET_MS).toISOString().slice(0, 10);
 const secs = (a?: Date | null, b?: Date | null) => (a && b ? Math.max(0, (b.getTime() - a.getTime()) / 1000) : null);
 const avg = (xs: (number | null)[]) => {
   const v = xs.filter((x): x is number => x !== null);
@@ -22,7 +22,7 @@ const avg = (xs: (number | null)[]) => {
 };
 const rate = (n: number, d: number) => (d ? n / d : null);
 
-function range(q: AnalyticsQuery) {
+export function range(q: AnalyticsQuery) {
   const to = q.to ? new Date(q.to) : new Date();
   const from = q.from ? new Date(q.from) : new Date(to.getTime() - 6 * DAY_MS);
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) throw createError('Rentang tanggal tidak valid', 400);

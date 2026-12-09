@@ -259,6 +259,7 @@ class AiFollowUpEngine {
       message: prompt,
       useKnowledge: flags.useKnowledge,
       useMedia: false,
+      usageSource: 'FOLLOW_UP',
       pipeline: `${channel.name} ${channel.type}`,
       history,
     });

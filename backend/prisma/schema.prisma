@@ -36,6 +36,7 @@ model Company {
   pipelines        Pipeline[]
   deals            Deal[]
   leadSources      LeadSource[]
+  aiUsageLogs      AiUsageLog[]
 
   @@index([slug])
   @@map("companies")
@@ -709,4 +710,28 @@ model DealActivity {
 
   @@index([dealId, createdAt])
   @@map("deal_activities")
+}
+
+
+/// Log pemakaian token AI per panggilan provider (untuk monitoring biaya).
+model AiUsageLog {
+  id           String     @id @default(uuid())
+  companyId    String
+  /// Tanpa FK supaya log tetap ada walau agent dihapus.
+  agentId      String?
+  provider     AiProvider
+  model        String
+  /// PLAYGROUND | AUTO_REPLY | FOLLOW_UP | CRM_PIPELINE | OTHER
+  source       String     @default("OTHER")
+  inputTokens  Int        @default(0)
+  outputTokens Int        @default(0)
+  /// Estimasi biaya USD; null bila harga model belum diketahui.
+  costUsd      Decimal?   @db.Decimal(14, 6)
+  createdAt    DateTime   @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+  @@index([agentId])
+  @@map("ai_usage_logs")
 }

@@ -6,6 +6,7 @@ import { authenticate, authorize } from '../../middlewares/auth.middleware';
 import {
   AnalyticsQuery, leadsAnalytics, sessionAnalytics, sessionList, aiAnalytics, humanAnalytics, broadcastAnalytics, getSla, setSla,
 } from './analytics.service';
+import { aiUsageSummary } from '../ai-usage/ai-usage.service';
 
 const router = Router();
 router.use(authenticate);
@@ -21,6 +22,7 @@ router.get('/leads', v2(req => leadsAnalytics(req.user!.companyId, req.query as 
 router.get('/session', v2(req => sessionAnalytics(req.user!.companyId, q(req))));
 router.get('/session/list', v2(req => sessionList(req.user!.companyId, q(req))));
 router.get('/ai', v2(req => aiAnalytics(req.user!.companyId, q(req))));
+router.get('/ai-usage', v2(req => aiUsageSummary(req.user!.companyId, q(req))));
 router.get('/human', v2(req => humanAnalytics(req.user!.companyId, q(req))));
 router.get('/broadcast', v2(req => broadcastAnalytics(req.user!.companyId, q(req))));
 router.get('/sla', v2(req => getSla(req.user!.companyId)));

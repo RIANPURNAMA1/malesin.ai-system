@@ -29,11 +29,24 @@ export const openaiAdapter: AiAdapter = {
     };
     if (!isReasoning) body.temperature = params.temperature ?? 0.7;
 
-    const res = await axios.post(
+    const send = () => axios.post(
       `${BASE}/chat/completions`,
       body,
       { headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, timeout: 60000 }
     );
+    let res;
+    try {
+      res = await send();
+    } catch (err: any) {
+      // Sebagian model (mis. keluarga reasoning dengan nama baru) hanya menerima
+      // temperature default. Ulangi sekali tanpa temperature daripada gagal.
+      const e = err?.response?.data?.error;
+      const rejectsTemperature = err?.response?.status === 400 && 'temperature' in body &&
+        (e?.param === 'temperature' || /temperature/i.test(String(e?.message ?? '')));
+      if (!rejectsTemperature) throw err;
+      delete body.temperature;
+      res = await send();
+    }
     return {
       text: res.data?.choices?.[0]?.message?.content ?? '',
       usage: {

@@ -1,6 +1,7 @@
 import { createError } from '../../middlewares/error.middleware';
 import { getAdapter, getProvider, PROVIDERS } from './ai-provider.registry';
 import { AiChatParams, AiChatResult } from './adapters/types';
+import { AiUsageMeta, recordAiUsage } from '../ai-usage/ai-usage.service';
 
 function mapProviderError(err: any, fallback: string): never {
   const status = err?.response?.status;
@@ -61,13 +62,16 @@ export class AiProviderService {
     }
   }
 
-  async chat(provider: string, apiKey: string, params: AiChatParams): Promise<AiChatResult> {
+  /** `usageMeta` diisi supaya pemakaian token tercatat ke ai_usage_logs. */
+  async chat(provider: string, apiKey: string, params: AiChatParams, usageMeta?: AiUsageMeta): Promise<AiChatResult> {
     const adapter = getAdapter(provider);
     if (!adapter) throw createError('Provider tidak dikenal', 400);
     if (!apiKey?.trim()) throw createError('API key belum dikonfigurasi untuk agent ini', 400);
     if (!params.model?.trim()) throw createError('Model belum dipilih', 400);
     try {
-      return await adapter.chat(apiKey.trim(), params);
+      const result = await adapter.chat(apiKey.trim(), params);
+      if (usageMeta) recordAiUsage(usageMeta, provider, params.model, result.usage);
+      return result;
     } catch (err) {
       mapProviderError(err, 'Gagal memproses permintaan ke provider');
     }

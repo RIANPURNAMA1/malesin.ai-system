@@ -13,6 +13,7 @@ import { parseAiReply, AiReplyMessage, AllowedMedia, extractImageUrls, splitImag
 import { extractCustomerData, buildConversationStateContext, normalizeText } from './ai-conversation-context';
 import { normalizeFollowUpConfig } from './ai-followup.config';
 import { normalizeRoutingConfig, decideRouting, ESCALATION_INSTRUCTION, ESCALATION_TOKEN_RE } from './ai-routing.config';
+import { AiUsageSource } from '../ai-usage/ai-usage.service';
 
 /** Batas riwayat chat uji yang dikirim ke AI (cukup untuk konteks, hemat token). */
 const TEST_HISTORY_LIMIT = 20;
@@ -136,6 +137,8 @@ export interface AiReplyOptions {
   conversationContext?: string;
   /** Jawaban sebelumnya yang tidak boleh diulang (dipakai saat anti-loop). */
   avoidRepeat?: string;
+  /** Sumber pemakaian token untuk log biaya AI (default AUTO_REPLY). */
+  usageSource?: AiUsageSource;
   /** Izinkan AI menyerahkan percakapan ke admin dengan penanda [[ESKALASI]]. */
   allowEscalation?: boolean;
 }
@@ -553,6 +556,7 @@ ${text}`.trim();
       communicationRules: dto.communicationRules !== undefined ? dto.communicationRules : agent?.communicationRules,
       additionalInstructions: dto.additionalInstructions !== undefined ? dto.additionalInstructions : agent?.additionalInstructions,
       allowEscalation: !dto.correction && routing.escalation.enabled && routing.escalation.onAiUnsure,
+      usageSource: 'PLAYGROUND',
     });
     if (generated.escalate) {
       return preview('⚙️ [AI tidak yakin → eskalasi ke admin. AI dijeda di chat asli.]', routing.escalation.handoffMessage);
@@ -585,6 +589,7 @@ ${generated.reply}` } : generated;
       conversationContext: options.conversationContext,
       avoidRepeat: options.avoidRepeat,
       allowEscalation: options.allowEscalation,
+      usageSource: options.usageSource ?? 'AUTO_REPLY',
       communicationStyle: agent.communicationStyle,
       conversationFlow: agent.conversationFlow,
       communicationRules: agent.communicationRules,
@@ -594,6 +599,7 @@ ${generated.reply}` } : generated;
 
   private async generateReply(params: {
     companyId: string;
+    usageSource: AiUsageSource;
     agentId?: string;
     provider: string;
     model: string;
@@ -759,7 +765,7 @@ ${generated.reply}` } : generated;
       messages,
       temperature: params.temperature,
       maxTokens: params.maxTokens,
-    });
+    }, { companyId: params.companyId, agentId: params.agentId, source: params.usageSource });
 
     if (params.allowEscalation && ESCALATION_TOKEN_RE.test(result.text)) {
       return {

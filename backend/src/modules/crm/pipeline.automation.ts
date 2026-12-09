@@ -157,7 +157,7 @@ export async function classifyDeal(dealId: string) {
     messages: [{ role: 'system', content: system }, { role: 'user', content: `Percakapan:\n${transcript}` }],
     temperature: 0,
     maxTokens: 300,
-  });
+  }, { companyId: deal.companyId, agentId: agent.id, source: 'CRM_PIPELINE' });
   const json = result.text.match(/\{[\s\S]*\}/)?.[0];
   if (!json) return;
   let out: { stage?: string; confidence?: number; reason?: string; evidence?: string };

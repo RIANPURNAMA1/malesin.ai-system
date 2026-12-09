@@ -34,6 +34,15 @@ export interface AiData {
   perAgent: { id: string; name: string; replies: number }[];
 }
 
+export interface AiUsageStats { calls: number; inputTokens: number; outputTokens: number; totalTokens: number; costUsd: number }
+export interface AiUsageData {
+  totals: AiUsageStats;
+  daily: ({ date: string } & Omit<AiUsageStats, 'totalTokens'>)[];
+  perAgent: ({ id: string; name: string } & AiUsageStats)[];
+  perModel: ({ provider: string; model: string; priced: boolean } & AiUsageStats)[];
+  perSource: ({ source: string } & AiUsageStats)[];
+}
+
 export interface HumanData {
   totals: { assigned: number; closed: number; messagesSent: number; avgFirstResponseSec: number | null; avgResolutionSec: number | null };
   agents: {
@@ -75,11 +84,16 @@ export const analyticsApi = {
   sessionList: (f: AnalyticsFilters, page: number) =>
     get<{ data: SessionListRow[]; meta: { total: number; page: number; totalPages: number } }>('/analytics/session/list', { ...f, page }),
   ai: (f: AnalyticsFilters) => get<AiData>('/analytics/ai', f),
+  aiUsage: (f: AnalyticsFilters) => get<AiUsageData>('/analytics/ai-usage', f),
   human: (f: AnalyticsFilters) => get<HumanData>('/analytics/human', f),
   broadcast: (f: AnalyticsFilters) => get<BroadcastData>('/analytics/broadcast', f),
   sla: () => get<Sla>('/analytics/sla', {}),
   saveSla: (s: Sla) => api.put('/analytics/sla', s).then(r => r.data.data as Sla),
 };
+
+/** Biaya USD: tampilkan 4 desimal untuk nilai kecil. */
+export const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n > 0 && n < 1 ? 4 : 2, maximumFractionDigits: n > 0 && n < 1 ? 4 : 2 })}`;
+export const tokens = (n: number) => n.toLocaleString('id-ID');
 
 export const pct = (n: number | null | undefined) => (n === null || n === undefined ? '–' : `${Math.round(n * 100)}%`);
 
