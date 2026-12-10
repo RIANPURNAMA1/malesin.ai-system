@@ -1,5 +1,5 @@
 import api from './api';
-import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig } from '../types';
+import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig, AiStyleConfig } from '../types';
 
 export const messageService = {
   list: (conversationId: string, page = 1, limit = 50) =>
@@ -27,6 +27,9 @@ export const contactService = {
     api.put<ApiResponse<Contact>>(`/contacts/${id}`, payload).then(r => r.data.data),
   // Nomor tanpa AI (contact.metadata.aiDisabled)
   listAiExcluded: () => api.get<ApiResponse<Contact[]>>('/contacts/ai-excluded').then(r => r.data.data),
+  /** Ketik nomor langsung; kontak dibuat bila nomor belum pernah chat. */
+  addAiExcludedPhone: (phone: string) =>
+    api.post<ApiResponse<Contact>>('/contacts/ai-excluded', { phone }).then(r => r.data.data),
   setAiDisabled: (id: string, disabled: boolean) =>
     api.patch<ApiResponse<Contact>>(`/contacts/${id}/ai`, { disabled }).then(r => r.data.data),
 };
@@ -141,6 +144,9 @@ export const aiAgentService = {
   versions: (id: string) => api.get<ApiResponse<AiAgentVersion[]>>(`/ai-agents/${id}/versions`).then(r => r.data.data),
   evaluationReplies: (id: string, params: { days: number; filter: AiReplyFilter; search?: string; limit?: number }) =>
     api.get<ApiResponse<{ total: number; items: AiReplyItem[] }>>(`/ai-agents/${id}/evaluation/replies`, { params }).then(r => r.data.data),
+  /** Satu balasan AI (dibuka dari jendela chat). messageId boleh bubble lanjutan. */
+  evaluationReply: (id: string, messageId: string) =>
+    api.get<ApiResponse<AiReplyItem>>(`/ai-agents/${id}/evaluation/replies/${messageId}`).then(r => r.data.data),
   evaluationContext: (id: string, messageId: string) =>
     api.get<ApiResponse<{ messages: AiReplyContextMessage[] }>>(`/ai-agents/${id}/evaluation/replies/${messageId}/context`).then(r => r.data.data),
   /** Nilai jawaban AI; verdict 'wrong' + correctAnswer → disimpan ke Basis pengetahuan sebagai Q&A. */
@@ -154,6 +160,14 @@ export const aiAgentService = {
       `/ai-agents/${id}/orchestration`).then(r => r.data.data),
   saveOrchestration: (id: string, config: AiOrchestrationConfig) =>
     api.put<ApiResponse<AiOrchestrationConfig>>(`/ai-agents/${id}/orchestration`, config).then(r => r.data.data),
+
+  /** Meniru gaya admin manusia. */
+  getStyle: (id: string) =>
+    api.get<ApiResponse<{ config: AiStyleConfig; sampleCount: number }>>(`/ai-agents/${id}/style`).then(r => r.data.data),
+  saveStyle: (id: string, config: Partial<AiStyleConfig>) =>
+    api.put<ApiResponse<AiStyleConfig>>(`/ai-agents/${id}/style`, config).then(r => r.data.data),
+  analyzeStyle: (id: string) =>
+    api.post<ApiResponse<{ profile: string; sampleCount: number }>>(`/ai-agents/${id}/style/analyze`).then(r => r.data.data),
 
   /** Saran Q&A dari balasan admin manusia (perlu disetujui sebelum masuk Basis pengetahuan). */
   learningSuggestions: (id: string, params: { status: AiLearningStatus; limit?: number; offset?: number }) =>

@@ -14,6 +14,7 @@ import { extractCustomerData, buildConversationStateContext, normalizeText } fro
 import { normalizeFollowUpConfig } from './ai-followup.config';
 import { normalizeRoutingConfig, decideRouting, ESCALATION_INSTRUCTION, ESCALATION_TOKEN_RE } from './ai-routing.config';
 import { AiUsageSource } from '../ai-usage/ai-usage.service';
+import { aiStyleService } from './ai-style.service';
 
 /** Batas riwayat chat uji yang dikirim ke AI (cukup untuk konteks, hemat token). */
 const TEST_HISTORY_LIMIT = 20;
@@ -726,12 +727,20 @@ ${generated.reply}` } : generated;
         'atau dengan langkah alur percakapan saat ini, sertakan URL tersebut apa adanya pada baris tersendiri di jawabanmu. ' +
         'Sistem akan mengirimnya sebagai gambar. Jangan pernah membuat URL gambar sendiri.'
       : '';
+    // Gaya admin manusia (profil + contoh balasan paling mirip). Gagal = lanjut tanpa contoh.
+    const adminStyle = agentId
+      ? await aiStyleService.promptContext(companyId, agentId, retrievalQuery).catch(err => {
+          logger.warn('Gagal memuat contoh gaya admin', err);
+          return '';
+        })
+      : '';
     const system = [
       params.systemPrompt,
       mainDoc ? mainDocContext(mainDoc) : '',
       CONVERSATION_ANTI_LOOP_RULES,
       params.conversationContext,
       behavior,
+      adminStyle,
       antiRepeatContext(params.avoidRepeat),
       knowledgeContext,
       imageUrlInstruction,

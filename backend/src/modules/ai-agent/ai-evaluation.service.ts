@@ -443,6 +443,65 @@ class AiEvaluationService {
     return { messageId, verdict, knowledgeId, target: aiReview.target };
   }
 
+  /**
+   * Satu balasan AI untuk dinilai langsung dari jendela chat. Balasan AI bisa dipecah
+   * jadi beberapa bubble; data evaluasi (metadata.ai) hanya ada di bubble teks pertama,
+   * jadi bubble lanjutan diarahkan ke bubble pertama itu dan isinya digabung.
+   */
+  async reply(companyId: string, agentId: string, messageId: string) {
+    await this.assertAgent(companyId, agentId);
+    const select = { id: true, conversationId: true, direction: true, type: true, content: true, sentAt: true, metadata: true } as const;
+    const clicked = await prisma.message.findFirst({
+      where: { id: messageId, conversation: { companyId }, metadata: { path: '$.aiAgentId', equals: agentId } },
+      select,
+    });
+    if (!clicked) throw createError('Pesan AI tidak ditemukan', 404);
+    const metaOf = (m: { metadata: unknown }) => (m.metadata ?? {}) as { ai?: AiMeta; aiReview?: StoredReview; aiAgentId?: string };
+
+    let head = metaOf(clicked).ai ? clicked : null;
+    if (!head) {
+      const before = await prisma.message.findMany({
+        where: { conversationId: clicked.conversationId, sentAt: { lte: clicked.sentAt }, id: { not: clicked.id } },
+        select, orderBy: { sentAt: 'desc' }, take: 10,
+      });
+      for (const m of before) {
+        if (metaOf(m).aiAgentId !== agentId) break; // pesan pelanggan/admin = balasan AI lain
+        if (metaOf(m).ai) { head = m; break; }
+      }
+    }
+    if (!head) throw createError('Balasan ini tidak punya data evaluasi (pesan AI lama atau pesan sistem), jadi belum bisa dinilai.', 400);
+
+    const after = await prisma.message.findMany({
+      where: { conversationId: head.conversationId, sentAt: { gte: head.sentAt }, id: { not: head.id } },
+      select, orderBy: { sentAt: 'asc' }, take: 12,
+    });
+    const parts = [head.content ?? ''];
+    let next: { content: string } | null = null;
+    for (const m of after) {
+      if (m.direction === 'INBOUND') {
+        if (m.sentAt.getTime() - head.sentAt.getTime() <= DAY_MS) next = { content: m.content ?? '' };
+        break;
+      }
+      // Bubble lanjutan: AI yang sama, tanpa metadata.ai sendiri.
+      if (metaOf(m).aiAgentId !== agentId || metaOf(m).ai) break;
+      if (m.type === 'TEXT' && m.content?.trim()) parts.push(m.content);
+    }
+    const answer = parts.filter(Boolean).join('\n\n');
+    const meta = metaOf(head);
+    const names = await this.contactNames([head.conversationId]);
+    return toItem({
+      id: head.id,
+      conversationId: head.conversationId,
+      sentAt: head.sentAt,
+      answer,
+      meta: meta.ai!,
+      review: meta.aiReview ?? null,
+      reviewed: Boolean(meta.aiReview),
+      next: next as CollectedReply['next'],
+      flags: flagsFor(meta.ai!, answer, next?.content),
+    }, names.get(head.conversationId) ?? null);
+  }
+
   /** Potongan percakapan di sekitar satu balasan AI, untuk dinilai dengan konteks. */
   async context(companyId: string, agentId: string, messageId: string) {
     await this.assertAgent(companyId, agentId);

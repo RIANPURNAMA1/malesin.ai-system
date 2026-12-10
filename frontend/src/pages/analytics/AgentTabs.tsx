@@ -39,7 +39,7 @@ export function AiTab({ filters }: { filters: AnalyticsFilters }) {
 }
 
 const SOURCE_LABEL: Record<string, string> = {
-  PLAYGROUND: 'Uji Agent', AUTO_REPLY: 'Auto-reply', FOLLOW_UP: 'Follow-up', CRM_PIPELINE: 'Analisis pipeline CRM', OTHER: 'Lainnya',
+  PLAYGROUND: 'Uji Agent', AUTO_REPLY: 'Auto-reply', FOLLOW_UP: 'Follow-up', CRM_PIPELINE: 'Analisis pipeline CRM', STYLE_PROFILE: 'Analisis gaya admin', OTHER: 'Lainnya',
 };
 
 function UsageTable({ rows, first }: { rows: (AiUsageStats & { key: string; label: ReactNode })[]; first: string }) {

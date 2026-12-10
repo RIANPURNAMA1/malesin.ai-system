@@ -42,7 +42,8 @@ export function useSocket() {
     const handleNotification = (n: Notification) => {
       // Chat yang sedang dibuka tidak perlu toast.
       const viewing = n.conversationId && window.location.pathname === `/inbox/${n.conversationId}`;
-      if (!viewing) toast(`${n.title}: ${n.body}`, { icon: n.type === 'NEW_MESSAGE' ? '💬' : '🔔', duration: 4000 });
+      if (n.type === 'AI_REPLY_FAILED') toast.error(`${n.title}: ${n.body}`, { duration: 10000 });
+      else if (!viewing) toast(`${n.title}: ${n.body}`, { icon: n.type === 'NEW_MESSAGE' ? '💬' : '🔔', duration: 4000 });
       // Notifikasi desktop saat tab tidak sedang dilihat.
       if (document.hidden && useNotificationStore.getState().desktop && 'Notification' in window && window.Notification.permission === 'granted') {
         const desk = new window.Notification(n.title, { body: n.body, tag: n.conversationId ?? n.type, icon: '/logoM.png' });

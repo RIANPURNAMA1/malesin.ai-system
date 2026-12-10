@@ -5,6 +5,7 @@ import knowledgeRoutes from '../knowledge/knowledge.routes';
 import mediaRoutes from '../ai-media/ai-media.routes';
 import { aiEvaluationService } from './ai-evaluation.service';
 import { aiLearningService } from './ai-learning.service';
+import { aiStyleService } from './ai-style.service';
 import { getOrchestration, saveOrchestration } from './ai-orchestration';
 import { success } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
@@ -42,6 +43,11 @@ router.get('/:id/evaluation/replies', (req: AuthRequest, res, next) => {
     limit: Number(req.query.limit) || 30,
   }).then(data => success(res, data)).catch(next);
 });
+// Satu balasan AI (dibuka dari jendela chat untuk dinilai langsung).
+router.get('/:id/evaluation/replies/:messageId', (req: AuthRequest, res, next) => {
+  aiEvaluationService.reply(req.user!.companyId, req.params.id, req.params.messageId)
+    .then(data => success(res, data)).catch(next);
+});
 // Potongan chat di sekitar satu balasan AI (untuk menilai dengan konteks).
 router.get('/:id/evaluation/replies/:messageId/context', (req: AuthRequest, res, next) => {
   aiEvaluationService.context(req.user!.companyId, req.params.id, req.params.messageId)
@@ -60,6 +66,18 @@ router.get('/:id/orchestration', (req: AuthRequest, res, next) => {
 router.put('/:id/orchestration', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
   saveOrchestration(req.user!.companyId, req.params.id, req.body ?? {})
     .then(data => success(res, data, 'Pengaturan orkestrasi disimpan')).catch(next);
+});
+
+// Meniru gaya admin: contoh balasan di prompt + profil gaya.
+router.get('/:id/style', (req: AuthRequest, res, next) => {
+  aiStyleService.get(req.user!.companyId, req.params.id).then(data => success(res, data)).catch(next);
+});
+router.put('/:id/style', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
+  aiStyleService.save(req.user!.companyId, req.params.id, req.body ?? {})
+    .then(data => success(res, data, 'Pengaturan gaya admin disimpan')).catch(next);
+});
+router.post('/:id/style/analyze', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
+  aiStyleService.analyze(req.user!.companyId, req.params.id).then(data => success(res, data)).catch(next);
 });
 
 // Saran Q&A dari balasan admin manusia (perlu persetujuan sebelum dipakai AI).

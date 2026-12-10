@@ -4,7 +4,7 @@ import logger from '../../utils/logger';
 import { AnalyticsQuery, range } from '../analytics/analytics.service';
 import { estimateCost, priceFor } from './ai-usage.pricing';
 
-export type AiUsageSource = 'PLAYGROUND' | 'AUTO_REPLY' | 'FOLLOW_UP' | 'CRM_PIPELINE' | 'OTHER';
+export type AiUsageSource = 'PLAYGROUND' | 'AUTO_REPLY' | 'FOLLOW_UP' | 'CRM_PIPELINE' | 'STYLE_PROFILE' | 'OTHER';
 
 export interface AiUsageMeta {
   companyId: string;

@@ -7,6 +7,7 @@ import { aiAgentService } from '../../services/index';
 import { Spinner } from '../../components/ui/index';
 import ReplyReviewSection from './ReplyReviewSection';
 import LearningSuggestionsSection from './LearningSuggestionsSection';
+import AdminStyleSection from './AdminStyleSection';
 
 const RANGES = [7, 30, 90];
 
@@ -133,6 +134,9 @@ export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
 
       {/* Tinjau & koreksi jawaban */}
       <ReplyReviewSection agentId={agentId} days={days} flagCounts={data?.flagCounts} onKnowledgeChanged={ed.reloadDoc} />
+
+      {/* Tiru gaya admin manusia */}
+      <AdminStyleSection agentId={agentId} />
 
       {/* Saran dari balasan admin manusia */}
       <LearningSuggestionsSection agentId={agentId} onKnowledgeChanged={ed.reloadDoc} />

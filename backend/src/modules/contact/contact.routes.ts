@@ -5,6 +5,7 @@ import { AuthRequest } from '../../types/express.d';
 import { authenticate } from '../../middlewares/auth.middleware';
 import { createError } from '../../middlewares/error.middleware';
 import { Prisma } from '@prisma/client';
+import { normalizePhone, isValidPhone } from '../broadcast/broadcast.policy';
 
 class ContactService {
   async findAll(companyId: string, query: { search?: string; page?: number; limit?: number; sourceChannel?: string; leadSourceId?: string }) {
@@ -63,6 +64,32 @@ class ContactService {
     });
   }
 
+  /**
+   * Tambah nomor tanpa AI dengan mengetik nomornya langsung. Nomor yang belum
+   * pernah chat dibuatkan kontak, lengkap dengan whatsappId, supaya chat pertama
+   * dari nomor itu langsung cocok ke kontak ini dan tidak dibalas AI.
+   */
+  async excludeByPhone(companyId: string, rawPhone: string, name?: string) {
+    const phone = normalizePhone(rawPhone || '');
+    if (!isValidPhone(phone)) throw createError('Nomor tidak valid. Contoh: 081234567890 atau 6281234567890', 400);
+    const whatsappId = `${phone}@s.whatsapp.net`;
+    const existing = await prisma.contact.findFirst({
+      where: { companyId, OR: [{ phone }, { metadata: { path: '$.whatsappId', equals: whatsappId } }] },
+      select: { id: true },
+    });
+    const id = existing?.id ?? (await prisma.contact.create({
+      data: {
+        companyId,
+        phone,
+        name: name?.trim().slice(0, 190) || phone,
+        sourceChannel: 'MANUAL',
+        metadata: { whatsappId } as Prisma.InputJsonValue,
+      },
+      select: { id: true },
+    })).id;
+    return this.setAiDisabled(companyId, id, true);
+  }
+
   async setAiDisabled(companyId: string, id: string, disabled: boolean) {
     const contact = await prisma.contact.findFirst({ where: { id, companyId }, select: { metadata: true } });
     if (!contact) throw createError('Contact not found', 404);
@@ -95,6 +122,13 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 router.get('/ai-excluded', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     success(res, await contactService.listAiExcluded(req.user!.companyId));
+  } catch (err) { next(err); }
+});
+
+router.post('/ai-excluded', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const data = await contactService.excludeByPhone(req.user!.companyId, String(req.body?.phone ?? ''), req.body?.name);
+    success(res, data, 'AI tidak akan membalas nomor ini');
   } catch (err) { next(err); }
 });
 

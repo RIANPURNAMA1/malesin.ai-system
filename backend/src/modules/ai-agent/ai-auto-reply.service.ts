@@ -1,5 +1,6 @@
 import prisma from '../../config/database';
 import logger from '../../utils/logger';
+import { getIO } from '../../sockets/socket.server';
 import { MessageService } from '../message/message.service';
 import { aiAgentService, AiReplyResult } from './ai-agent.service';
 import { extractImageUrls, splitImageUrls } from './ai-reply';
@@ -28,6 +29,8 @@ export interface AutoReplyInput {
   text?: string | null;
   /** JID asal pesan (dipakai untuk mendeteksi grup). */
   remoteJid?: string | null;
+  /** Percobaan ulang tertunda setelah provider AI gagal (rate limit / sibuk). */
+  retry?: number;
 }
 
 export interface AutoReplyOutcome {
@@ -128,6 +131,24 @@ let inputSeq = 0;
 /** Jendela penggabungan pesan beruntun (pelanggan sering mengirim 2–3 pesan). */
 const BURST_WINDOW_MS = 1_200;
 
+/** Setelah percobaan ulang di provider habis, chat dicoba lagi belakangan (jendela rate limit ±1 menit). */
+const LATE_RETRIES = 2;
+const LATE_RETRY_MS = 45_000;
+
+/** Beri tahu admin supaya chat yang gagal dibalas AI tidak hilang diam-diam. */
+function notifyReplyFailed(input: AutoReplyInput, error: string) {
+  try {
+    getIO().to(`company:${input.companyId}`).emit('notification', {
+      type: 'AI_REPLY_FAILED',
+      title: 'AI gagal membalas',
+      body: `${(input.text ?? '').slice(0, 80)} — ${error.slice(0, 120)}. Mohon dibalas manual.`,
+      conversationId: input.conversationId,
+    });
+  } catch (err) {
+    logger.warn('Gagal mengirim notifikasi AI gagal membalas', err);
+  }
+}
+
 const skipped = (reason: string): AutoReplyOutcome => ({
   replied: false,
   reason,
@@ -179,6 +200,16 @@ class AiAutoReplyService {
     if (!text) return { replied: false, reason: 'no-text', imagesSent: 0, imagesFailed: 0 };
     if (input.remoteJid && /@(g\.us|broadcast)$/i.test(input.remoteJid)) {
       return { replied: false, reason: 'group-or-broadcast', imagesSent: 0, imagesFailed: 0 };
+    }
+    // Percobaan ulang tertunda: hanya kalau chat terakhir masih dari pelanggan
+    // (belum dibalas admin / AI dari proses lain).
+    if (input.retry) {
+      const last = await prisma.message.findFirst({
+        where: { conversationId: input.conversationId },
+        orderBy: { sentAt: 'desc' },
+        select: { direction: true },
+      });
+      if (last?.direction !== 'INBOUND') return skipped('already-answered');
     }
 
     const channel = await prisma.channel.findFirst({
@@ -413,12 +444,29 @@ class AiAutoReplyService {
         };
       }
     } catch (err) {
+      const status = (err as { statusCode?: number })?.statusCode ?? 0;
+      // Rate limit / provider sibuk / timeout: masih sempat dibalas setelah jendela limit lewat.
+      // (502 dipakai juga untuk error permanen seperti parameter tidak didukung, jadi tidak ikut.)
+      const transient = status === 429 || status === 504;
+      const willRetry = transient && (input.retry ?? 0) < LATE_RETRIES;
       logger.error('AI auto-reply generation failed', {
         companyId: input.companyId,
         channelId: input.channelId,
+        conversationId: input.conversationId,
         agentId: agent.id,
+        retry: input.retry ?? 0,
+        willRetry,
         error: err instanceof Error ? err.message : String(err),
       });
+      if (willRetry) {
+        const delay = LATE_RETRY_MS * ((input.retry ?? 0) + 1);
+        setTimeout(() => {
+          void this.maybeAutoReply({ ...input, retry: (input.retry ?? 0) + 1 })
+            .catch(e => logger.error('AI auto-reply retry failed', e));
+        }, delay).unref?.();
+      } else {
+        notifyReplyFailed(input, err instanceof Error ? err.message : String(err));
+      }
       return { replied: false, reason: 'generation-failed', welcomeSent, imagesSent: 0, imagesFailed: 0 };
     }
 

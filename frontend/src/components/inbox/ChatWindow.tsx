@@ -2,7 +2,9 @@ import { useState, useRef, useEffect } from 'react';
 import ChatMenu from './ChatMenu';
 import AiPauseControl from './AiPauseControl';
 import AiAgentSwitcher from './AiAgentSwitcher';
-import { Send, Paperclip, CheckCheck, Check, Clock, X, UserPlus, ChevronDown, ChevronLeft, Bot, Loader2, MessageSquareOff } from 'lucide-react';
+import AiReplyReviewModal from './AiReplyReviewModal';
+import { useAuthStore } from '../../store/auth.store';
+import { Send, Paperclip, CheckCheck, Check, Clock, X, UserPlus, ChevronDown, ChevronLeft, Bot, Loader2, MessageSquareOff, ThumbsUp, AlertTriangle, PencilLine } from 'lucide-react';
 import { format } from 'date-fns';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -226,8 +228,33 @@ function TypingBubble() {
   );
 }
 
+/** Label "AI" + status penilaian + tombol nilai di bawah balasan AI. */
+function AiReplyTag({ message: m }: { message: Message }) {
+  const isAdmin = ['OWNER', 'ADMIN'].includes(useAuthStore(s => s.user?.role) ?? '');
+  const [open, setOpen] = useState(false);
+  const agentId = m.metadata?.aiAgentId as string | undefined;
+  const verdict = m.metadata?.aiReview?.verdict as 'correct' | 'wrong' | 'ignored' | undefined;
+  return (
+    <div className="mt-0.5 mr-1 flex items-center gap-1.5 text-[11px] text-gray-400">
+      <Bot className="h-3 w-3" /> AI
+      {verdict === 'correct' && <span className="flex items-center gap-0.5 text-green-600"><ThumbsUp className="h-3 w-3" /> Benar</span>}
+      {verdict === 'wrong' && <span className="flex items-center gap-0.5 text-red-600"><AlertTriangle className="h-3 w-3" /> Dikoreksi</span>}
+      {isAdmin && agentId && (
+        <button type="button" onClick={() => setOpen(true)} title="Nilai atau perbaiki jawaban AI ini"
+          className="flex items-center gap-0.5 rounded px-1 font-medium text-primary hover:bg-primary/5">
+          <PencilLine className="h-3 w-3" /> {verdict ? 'Ubah' : 'Nilai'}
+        </button>
+      )}
+      {open && agentId && (
+        <AiReplyReviewModal agentId={agentId} messageId={m.id} conversationId={m.conversationId} onClose={() => setOpen(false)} />
+      )}
+    </div>
+  );
+}
+
 function MessageBubble({ message: m, showDate }: { message: Message; showDate: boolean }) {
   const isOut = m.direction === 'OUTBOUND';
+  const isAi = isOut && m.metadata?.source === 'AI';
   return (
     <>
       {showDate && (
@@ -250,6 +277,7 @@ function MessageBubble({ message: m, showDate }: { message: Message; showDate: b
               {isOut && <MessageStatusIcon status={m.status} />}
             </div>
           </div>
+          {isAi && <AiReplyTag message={m} />}
         </div>
       </div>
     </>

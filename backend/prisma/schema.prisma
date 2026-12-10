@@ -377,6 +377,8 @@ model AiAgent {
   routingConfig  Json?
   /// Orkestrasi multi-agent: { enabled, rules[], handoff } — serah terima ke agent lain.
   orchestrationConfig Json?
+  /// Meniru gaya admin: { useAdminExamples, maxExamples, profile, profileUpdatedAt }
+  styleConfig  Json?
   version      Int        @default(1)
   temperature  Float      @default(0.7)
   maxTokens    Int        @default(1024)

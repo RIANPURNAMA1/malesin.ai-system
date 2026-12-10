@@ -124,7 +124,7 @@ function testInput(messages: AiReplyContextMessage[] | undefined, fallbackQuesti
   return { history, message: trailing || fallbackQuestion };
 }
 
-function ReviewDetail({ item, agentId, onDone, onKnowledgeChanged }: {
+export function ReviewDetail({ item, agentId, onDone, onKnowledgeChanged }: {
   item: AiReplyItem;
   agentId: string;
   /** Dipanggil setelah penilaian tersimpan; advance = lanjut ke jawaban berikutnya. */

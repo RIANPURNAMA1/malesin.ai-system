@@ -743,9 +743,9 @@ class WhatsAppUnofficialService {
             // Data lama: LID pernah tersimpan sebagai whatsappId / phone.
             ...(lid ? [{ metadata: { path: '$.whatsappId', equals: lid } }] : []),
             ...(phone ? [{ phone }] : []),
-            ...(senderName && senderName !== 'Unknown'
-              ? [{ name: senderName, sourceChannel: 'WHATSAPP_UNOFFICIAL' }]
-              : []),
+            // Sengaja TIDAK mencocokkan lewat nama: nama WhatsApp tidak unik.
+            // Dua pelanggan bernama sama dulu tergabung ke satu percakapan, sehingga
+            // pelanggan baru ikut membawa konteks (mis. pembayaran) pelanggan lama.
           ],
         },
       });

@@ -135,6 +135,8 @@ export interface Message {
   readAt?: string;
   sender?: Pick<User, 'id' | 'name' | 'avatar'>;
   attachments: Attachment[];
+  /** Mis. { source: 'AI', aiAgentId, aiReview: { verdict } } untuk balasan AI. */
+  metadata?: Record<string, any> | null;
 }
 
 export interface PaginatedResponse<T> {
@@ -177,7 +179,7 @@ export interface Post {
 }
 
 export interface Notification {
-  type: 'NEW_MESSAGE' | 'ASSIGNED' | 'CLOSED' | 'BROADCAST_PAUSED' | 'DEAL_SUGGESTION';
+  type: 'NEW_MESSAGE' | 'ASSIGNED' | 'CLOSED' | 'BROADCAST_PAUSED' | 'DEAL_SUGGESTION' | 'AI_REPLY_FAILED';
   title: string;
   body: string;
   conversationId?: string;
@@ -304,6 +306,14 @@ export interface AiOrchestrationState {
 }
 
 export type AiLearningStatus = 'PENDING' | 'APPROVED' | 'DISMISSED';
+
+/** Meniru gaya admin manusia: contoh balasan di prompt + profil gaya. */
+export interface AiStyleConfig {
+  useAdminExamples: boolean;
+  maxExamples: number;
+  profile: string;
+  profileUpdatedAt: string | null;
+}
 
 /** Saran Q&A dari balasan admin manusia, menunggu persetujuan sebelum dipakai AI. */
 export interface AiLearningSuggestion {
