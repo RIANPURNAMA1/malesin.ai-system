@@ -181,3 +181,24 @@ export function FieldBox({ title, children }: { title: string; children: React.R
 }
 
 
+
+/** Pesan gagal memuat data tab (mengganti spinner yang berputar terus). */
+export function LoadError({ error, onRetry, what }: { error: unknown; onRetry: () => void; what: string }) {
+  const res = (error as { response?: { status?: number; data?: { message?: string } } })?.response;
+  const msg = res?.data?.message || (error instanceof Error ? error.message : '');
+  // 404 "Route ... not found" = endpoint belum ada di server (backend belum diperbarui).
+  const routeMissing = res?.status === 404 && /^Route .* not found$/.test(msg);
+  return (
+    <section className="glass-card rounded-2xl p-6 text-sm">
+      <p className="font-semibold text-red-600">Gagal memuat {what}.</p>
+      <p className="mt-1 text-gray-600">
+        {routeMissing
+          ? 'Fitur ini belum tersedia di server. Backend perlu diperbarui (build ulang & restart), lalu muat ulang halaman.'
+          : msg || 'Terjadi kesalahan saat menghubungi server.'}
+      </p>
+      <button type="button" onClick={onRetry} className="mt-3 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
+        Coba lagi
+      </button>
+    </section>
+  );
+}

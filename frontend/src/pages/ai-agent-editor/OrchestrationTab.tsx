@@ -4,6 +4,7 @@ import { Network, Plus, Trash2, Info, ArrowRight, Save, Loader2, ChevronUp, Chev
 import toast from 'react-hot-toast';
 import type { AgentEditor } from './useAgentEditor';
 import { aiAgentService, labelService } from '../../services/index';
+import { LoadError } from './ui';
 import { crmApi } from '../crm/api';
 import { Spinner } from '../../components/ui/index';
 import type { AiOrchestrationConfig, AiOrchestrationRule, AiOrchestrationTrigger, Label } from '../../types';
@@ -83,7 +84,7 @@ export default function OrchestrationTab({ ed }: { ed: AgentEditor }) {
   const agentId = ed.agent?.id;
   const qc = useQueryClient();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['ai-orchestration', agentId],
     queryFn: () => aiAgentService.orchestration(agentId as string),
     enabled: Boolean(agentId),
@@ -122,6 +123,7 @@ export default function OrchestrationTab({ ed }: { ed: AgentEditor }) {
       </section>
     );
   }
+  if (isError) return <LoadError error={error} onRetry={() => refetch()} what="pengaturan orkestrasi" />;
   if (isLoading || !config) return <div className="py-16"><Spinner className="mx-auto h-6 w-6 text-primary" /></div>;
 
   const update = (patch: Partial<AiOrchestrationConfig>) => setConfig(c => (c ? { ...c, ...patch } : c));

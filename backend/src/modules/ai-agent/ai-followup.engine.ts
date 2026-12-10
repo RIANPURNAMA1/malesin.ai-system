@@ -6,6 +6,7 @@ import { aiAgentService } from './ai-agent.service';
 import { channelFlags } from './ai-auto-reply.service';
 import { isAiPaused } from './ai-takeover';
 import { loadConversationHistory } from './ai-conversation-context';
+import { isWithinSchedule } from './ai-schedule.service';
 import { FollowUpConfig, FollowUpStep, normalizeFollowUpConfig } from './ai-followup.config';
 
 /**
@@ -201,6 +202,8 @@ class AiFollowUpEngine {
 
     const index = dueStepIndex(config.steps, Date.now() - anchorAt.getTime(), sent);
     if (index < 0) return;
+    // Di luar jadwal kerja agent: tunda, dicek lagi di putaran berikutnya.
+    if (!isWithinSchedule(agent.scheduleConfig)) return;
     const step = config.steps[index];
 
     // Klaim dulu supaya langkah ini tidak terkirim dua kali walau pengiriman gagal.

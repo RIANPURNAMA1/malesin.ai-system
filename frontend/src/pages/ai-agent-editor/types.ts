@@ -44,7 +44,7 @@ export interface FollowUpForm {
   steps: FollowUpStepForm[];
 }
 
-export type Tab = 'behavior' | 'knowledge' | 'routing' | 'config' | 'followup' | 'integration' | 'orchestration' | 'evaluation' | 'test';
+export type Tab = 'behavior' | 'knowledge' | 'routing' | 'config' | 'followup' | 'schedule' | 'integration' | 'orchestration' | 'evaluation' | 'test';
 
 export interface ImageDraft {
   file: File;

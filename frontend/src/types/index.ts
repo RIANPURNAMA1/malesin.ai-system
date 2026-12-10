@@ -315,6 +315,18 @@ export interface AiStyleConfig {
   profileUpdatedAt: string | null;
 }
 
+/** Jadwal kerja AI agent. days[0] = Minggu … days[6] = Sabtu; end < start = lewat tengah malam. */
+export interface AiScheduleDay {
+  active: boolean;
+  start: string;
+  end: string;
+}
+export interface AiScheduleConfig {
+  enabled: boolean;
+  timezone: string;
+  days: AiScheduleDay[];
+}
+
 /** Saran Q&A dari balasan admin manusia, menunggu persetujuan sebelum dipakai AI. */
 export interface AiLearningSuggestion {
   id: string;

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Database, Bot, Settings, Route, Repeat, Plug, Network, ClipboardCheck } from 'lucide-react';
+import { Database, Bot, Settings, Route, Repeat, Plug, Network, ClipboardCheck, Clock } from 'lucide-react';
 import { aiAgentService, aiMediaService, knowledgeService, AiAgentPayload } from '../../services/index';
 import { AiAgent, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiAdditionalInstruction } from '../../types';
 import { Tab, ImageDraft, PendingKnowledge, KbSource, FormState, ChatTurn } from './types';
@@ -601,6 +601,7 @@ export function useAgentEditor() {
     { id: 'routing', label: 'Aksi AI & routing', icon: Route, hint: 'Aksi dan pengalihan' },
     { id: 'config', label: 'Konfigurasi AI', icon: Settings, hint: 'Provider, model, status' },
     { id: 'followup', label: 'Follow-up', icon: Repeat, hint: 'Pesan susulan' },
+    { id: 'schedule', label: 'Jadwal kerja', icon: Clock, hint: 'Jam aktif AI' },
     { id: 'integration', label: 'Integrasi', icon: Plug, hint: 'Channel & tools' },
     { id: 'orchestration', label: 'Orkestrasi', icon: Network, hint: 'Koordinasi agent' },
     { id: 'evaluation', label: 'Evaluasi', icon: ClipboardCheck, hint: 'Kualitas jawaban' },

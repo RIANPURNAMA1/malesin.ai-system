@@ -1,5 +1,5 @@
 import api from './api';
-import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig, AiStyleConfig } from '../types';
+import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig, AiStyleConfig, AiScheduleConfig } from '../types';
 
 export const messageService = {
   list: (conversationId: string, page = 1, limit = 50) =>
@@ -160,6 +160,12 @@ export const aiAgentService = {
       `/ai-agents/${id}/orchestration`).then(r => r.data.data),
   saveOrchestration: (id: string, config: AiOrchestrationConfig) =>
     api.put<ApiResponse<AiOrchestrationConfig>>(`/ai-agents/${id}/orchestration`, config).then(r => r.data.data),
+
+  /** Jadwal kerja AI agent. */
+  getSchedule: (id: string) =>
+    api.get<ApiResponse<{ config: AiScheduleConfig; activeNow: boolean }>>(`/ai-agents/${id}/schedule`).then(r => r.data.data),
+  saveSchedule: (id: string, config: AiScheduleConfig) =>
+    api.put<ApiResponse<{ config: AiScheduleConfig; activeNow: boolean }>>(`/ai-agents/${id}/schedule`, config).then(r => r.data.data),
 
   /** Meniru gaya admin manusia. */
   getStyle: (id: string) =>

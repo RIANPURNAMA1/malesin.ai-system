@@ -9,6 +9,7 @@ import { normalizeRoutingConfig, decideRouting } from './ai-routing.config';
 import { escalateConversation, applyRoutingRules, aiReplyLimitReached } from './ai-routing.service';
 import { whatsAppUnofficialService } from '../channel/whatsapp-unofficial.service';
 import { resolveConversationAgent, handoffContext } from './ai-orchestration';
+import { isWithinSchedule } from './ai-schedule.service';
 import {
   buildConversationStateContext,
   extractCustomerData,
@@ -230,6 +231,8 @@ class AiAutoReplyService {
         });
 
     if (!primaryAgent) return { replied: false, reason: 'no-active-agent', imagesSent: 0, imagesFailed: 0 };
+    // Di luar jadwal kerja agent: AI diam, chat ditangani admin manusia.
+    if (!isWithinSchedule(primaryAgent.scheduleConfig)) return skipped('outside-schedule');
 
     // Human takeover: percakapan sedang ditangani manusia → AI diam.
     const conversation = await prisma.conversation.findUnique({
@@ -256,6 +259,8 @@ class AiAutoReplyService {
       logger.warn('Orkestrasi AI gagal, memakai agent utama', { conversationId: input.conversationId, error: err instanceof Error ? err.message : String(err) });
       return { agent: primaryAgent, handoff: null };
     });
+    // Agent spesialis hasil serah terima juga punya jadwal sendiri.
+    if (agent.id !== primaryAgent.id && !isWithinSchedule(agent.scheduleConfig)) return skipped('outside-schedule');
 
     // --- Aksi AI & routing: batas wewenang, eskalasi, aturan routing ---
     const routing = normalizeRoutingConfig(agent.routingConfig);

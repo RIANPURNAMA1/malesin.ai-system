@@ -6,6 +6,7 @@ import ConfigTab from './ai-agent-editor/ConfigTab';
 import KnowledgeTab from './ai-agent-editor/KnowledgeTab';
 import TestTab from './ai-agent-editor/TestTab';
 import FollowUpTab from './ai-agent-editor/FollowUpTab';
+import ScheduleTab from './ai-agent-editor/ScheduleTab';
 import RoutingTab from './ai-agent-editor/RoutingTab';
 import EvaluationTab from './ai-agent-editor/EvaluationTab';
 import PlaceholderTabs from './ai-agent-editor/PlaceholderTabs';
@@ -79,6 +80,7 @@ export default function AIAgentEditorPage() {
         <PlaceholderTabs tab={tab} />
         {tab === 'config' && <ConfigTab ed={ed} />}
         {tab === 'followup' && <FollowUpTab ed={ed} />}
+        {tab === 'schedule' && <ScheduleTab ed={ed} />}
         {tab === 'routing' && <RoutingTab ed={ed} />}
         {tab === 'orchestration' && <OrchestrationTab ed={ed} />}
         {tab === 'evaluation' && <EvaluationTab ed={ed} />}

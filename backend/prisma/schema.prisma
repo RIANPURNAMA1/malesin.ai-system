@@ -379,6 +379,8 @@ model AiAgent {
   orchestrationConfig Json?
   /// Meniru gaya admin: { useAdminExamples, maxExamples, profile, profileUpdatedAt }
   styleConfig  Json?
+  /// Jadwal kerja AI agent (jam aktif per hari). Di luar jadwal AI tidak membalas.
+  scheduleConfig Json?
   version      Int        @default(1)
   temperature  Float      @default(0.7)
   maxTokens    Int        @default(1024)
