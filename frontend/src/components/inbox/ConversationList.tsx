@@ -121,7 +121,7 @@ function ConversationItem({ conversation: c, isActive, onClick }: { conversation
           {aiReplying ? (
             <p className="flex items-center gap-1.5 text-xs font-medium text-blue-600 truncate">
               <Bot className="w-3.5 h-3.5 flex-shrink-0" />
-              <span>AI sedang membalas</span>
+              <span>AI sedang mengetik</span>
               <span className="flex items-end gap-0.5 h-3" aria-hidden>
                 {[0, 1, 2].map(i => (
                   <span key={i} className="w-1 h-1 rounded-full bg-blue-500 animate-bounce" style={{ animationDelay: `${i * 150}ms`, animationDuration: '0.9s' }} />

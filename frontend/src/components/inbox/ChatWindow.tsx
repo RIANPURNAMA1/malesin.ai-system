@@ -32,6 +32,7 @@ export default function ChatWindow({ conversationId, onOpenDetail, onBack }: Pro
   const scrollRef = useRef<HTMLDivElement>(null);
   const convMessages = messages[conversationId] || [];
   const isTyping = !!typing[conversationId];
+  const aiReplying = useInboxStore((s) => !!s.aiReplying[conversationId]);
 
   // Halaman 1 = pesan terbaru. Halaman berikutnya dimuat saat user scroll ke
   // atas supaya seluruh riwayat (termasuk yang dikirim dari HP) bisa dilihat.
@@ -110,7 +111,7 @@ export default function ChatWindow({ conversationId, onOpenDetail, onBack }: Pro
     // Jangan lompat ke bawah saat pesan lama baru disisipkan di atas.
     if (skipAutoScroll.current) { skipAutoScroll.current = false; return; }
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [convMessages.length, isTyping]);
+  }, [convMessages.length, isTyping, aiReplying]);
 
   const handleSend = async () => {
     if (!text.trim()) return; const content = text.trim(); setText('');
@@ -188,6 +189,7 @@ export default function ChatWindow({ conversationId, onOpenDetail, onBack }: Pro
           : convMessages.length === 0 ? <div className="text-center text-gray-400 text-sm mt-16">No messages yet</div>
           : convMessages.map((msg, i) => <MessageBubble key={msg.id} message={msg} showDate={i === 0 || !isSameDay(convMessages[i - 1].sentAt, msg.sentAt)} />)}
         {isTyping && <TypingBubble />}
+        {aiReplying && <AiTypingBubble />}
         <div ref={bottomRef} />
       </div>
 
@@ -215,6 +217,23 @@ export default function ChatWindow({ conversationId, onOpenDetail, onBack }: Pro
 }
 
 function isSameDay(a: string, b: string) { return format(new Date(a), 'yyyy-MM-dd') === format(new Date(b), 'yyyy-MM-dd'); }
+
+/** Gelembung "AI sedang mengetik" di sisi balasan (kanan). */
+function AiTypingBubble() {
+  return (
+    <div className="flex flex-col items-end mb-1">
+      <div className="rounded-2xl rounded-br-sm px-4 py-2.5 shadow-sm flex items-center gap-2 text-white" style={{ background: '#0E3F96' }}>
+        <Bot className="w-3.5 h-3.5" />
+        <span className="text-xs font-medium">AI sedang mengetik</span>
+        <span className="flex items-end gap-1 h-3">
+          {[0, 150, 300].map((delay) => (
+            <span key={delay} className="w-1.5 h-1.5 rounded-full bg-white/90 animate-bounce" style={{ animationDelay: `${delay}ms`, animationDuration: '0.9s' }} />
+          ))}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 function TypingBubble() {
   return (
