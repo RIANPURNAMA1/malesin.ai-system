@@ -40,9 +40,9 @@ export class ConversationService {
       ...(hiddenChannelIds.length && { channelId: { notIn: hiddenChannelIds } }),
       ...(status && { status: status as any }),
       ...(channelId && !hiddenChannelIds.includes(channelId) && { channelId }),
-      ...(handledBy === 'AI' && { handledBy: 'AI' }),
-      ...(handledBy === 'HUMAN' && { handledBy: 'HUMAN' }),
-      ...(handledBy === 'WAITING' && { handledBy: null }),
+      ...(handledBy === 'AI' && { lastReplyBy: 'AI' }),
+      ...(handledBy === 'HUMAN' && { lastReplyBy: 'HUMAN' }),
+      ...(handledBy === 'WAITING' && { lastReplyBy: null }),
       ...(labelId && { labels: { some: { labelId } } }),
       ...(agentId && { assignments: { some: { userId: agentId, unassignedAt: null } } }),
       ...(search && {

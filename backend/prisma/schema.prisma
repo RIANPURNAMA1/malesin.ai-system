@@ -184,6 +184,8 @@ model Conversation {
   closedById  String?
   /// AI | HUMAN — siapa yang menangani. HUMAN menimpa AI saat manusia membalas.
   handledBy   String?
+  /// AI | HUMAN — siapa yang membalas TERAKHIR (berubah tiap balasan baru). Dipakai filter Inbox.
+  lastReplyBy String?
   /// Balasan manusia pertama (serah terima AI → agen), untuk durasi sesi AI vs agen.
   handedToHumanAt DateTime?
   metadata    Json?
@@ -203,6 +205,7 @@ model Conversation {
   @@index([status])
   @@index([lastMessageAt])
   @@index([createdAt])
+  @@index([lastReplyBy])
   @@map("conversations")
 }
 

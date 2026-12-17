@@ -102,7 +102,7 @@ export interface Conversation {
   lastMessage?: string;
   lastMessageAt?: string;
   /** AI | HUMAN | null (belum dibalas). */
-  handledBy?: 'AI' | 'HUMAN' | null;
+  lastReplyBy?: 'AI' | 'HUMAN' | null;
   createdAt: string;
   contact: Contact;
   channel: Pick<Channel, 'id' | 'name' | 'type'>;

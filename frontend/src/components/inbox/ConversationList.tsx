@@ -17,7 +17,7 @@ const statusTabs: { value: ConversationStatus | ''; label: string }[] = [
 const handlerTabs: { value: '' | 'AI' | 'HUMAN' | 'WAITING'; label: string; icon: typeof Bot }[] = [
   { value: '', label: 'Semua', icon: List },
   { value: 'AI', label: 'Dibalas AI', icon: Bot },
-  { value: 'HUMAN', label: 'Manusia', icon: User },
+  { value: 'HUMAN', label: 'Dibalas Manusia', icon: User },
   { value: 'WAITING', label: 'Belum dibalas', icon: Clock },
 ];
 
@@ -135,12 +135,12 @@ function ConversationItem({ conversation: c, isActive, onClick }: { conversation
           )}
           {unread > 0 && <span className="ml-1 flex-shrink-0 w-5 h-5 bg-primary text-white text-xs rounded-full flex items-center justify-center font-medium">{unread > 9 ? '9+' : unread}</span>}
         </div>
-        {c.handledBy && (
+        {c.lastReplyBy && (
           <span className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
-            c.handledBy === 'AI' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'
-          } ${aiReplying && c.handledBy === 'AI' ? 'animate-pulse' : ''}`}>
-            {c.handledBy === 'AI' ? <Bot className="w-3 h-3" /> : <User className="w-3 h-3" />}
-            {c.handledBy === 'AI' ? 'Dibalas AI' : 'Ditangani manusia'}
+            c.lastReplyBy === 'AI' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'
+          } ${aiReplying && c.lastReplyBy === 'AI' ? 'animate-pulse' : ''}`}>
+            {c.lastReplyBy === 'AI' ? <Bot className="w-3 h-3" /> : <User className="w-3 h-3" />}
+            {c.lastReplyBy === 'AI' ? 'Dibalas AI' : 'Dibalas manusia'}
           </span>
         )}
         {c.labels.length > 0 && (

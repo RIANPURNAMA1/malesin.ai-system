@@ -69,6 +69,9 @@ export function useSocket() {
     const handleAiReplying = ({ conversationId, active }: { conversationId: string; active: boolean }) =>
       useInboxStore.getState().setAiReplying(conversationId, active);
     socket.on('conversation:ai-replying', handleAiReplying);
+    const handleReplyBy = ({ conversationId, lastReplyBy }: { conversationId: string; lastReplyBy: 'AI' | 'HUMAN' }) =>
+      useInboxStore.getState().patchConversation(conversationId, { lastReplyBy });
+    socket.on('conversation:reply-by', handleReplyBy);
 
     // Centang 1 → centang 2 → biru (dibaca) secara realtime.
     const handleStatus = ({ conversationId, messageId, status }: { conversationId: string; messageId: string; status: MessageStatus }) => {
@@ -84,6 +87,7 @@ export function useSocket() {
       socket.off('notification', handleNotification);
       socket.off('message:typing', handleTyping);
       socket.off('conversation:ai-replying', handleAiReplying);
+      socket.off('conversation:reply-by', handleReplyBy);
     };
   }, [socket]);
 

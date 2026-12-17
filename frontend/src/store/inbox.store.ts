@@ -26,6 +26,7 @@ interface InboxState {
   updateMessageStatus: (conversationId: string, messageId: string, status: MessageStatus) => void;
   setTyping: (conversationId: string, isTyping: boolean) => void;
   setAiReplying: (conversationId: string, active: boolean) => void;
+  patchConversation: (conversationId: string, patch: Partial<Conversation>) => void;
   setFilters: (filters: Partial<InboxState['filters']>) => void;
 }
 
@@ -122,6 +123,9 @@ export const useInboxStore = create<InboxState>((set) => ({
     }
     set((s) => ({ typing: { ...s.typing, [conversationId]: isTyping } }));
   },
+
+  patchConversation: (conversationId, patch) =>
+    set((s) => ({ conversations: s.conversations.map(c => (c.id === conversationId ? { ...c, ...patch } : c)) })),
 
   setAiReplying: (conversationId, active) => {
     clearTimeout(aiReplyingTimers.get(conversationId));

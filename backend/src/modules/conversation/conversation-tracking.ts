@@ -1,4 +1,5 @@
 import prisma from '../../config/database';
+import { getIO } from '../../sockets/socket.server';
 
 /** Asal pesan keluar, disimpan di message.metadata.source. */
 export type MessageSource = 'AI' | 'AGENT' | 'BROADCAST' | 'SYSTEM' | 'DEVICE';
@@ -27,5 +28,11 @@ export async function trackOutbound(conversationId: string, source: MessageSourc
           prisma.conversation.updateMany({ where: { id: conversationId, handedToHumanAt: null }, data: { handedToHumanAt: now } }),
         ]
       : [prisma.conversation.updateMany({ where: { id: conversationId, handledBy: null }, data: { handledBy: 'AI' } })]),
+    // Siapa yang membalas terakhir (berubah mengikuti balasan terbaru).
+    prisma.conversation.updateMany({ where: { id: conversationId }, data: { lastReplyBy: human ? 'HUMAN' : 'AI' } }),
   ]);
+  try {
+    const conv = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { companyId: true } });
+    if (conv) getIO().to(`company:${conv.companyId}`).emit('conversation:reply-by', { conversationId, lastReplyBy: human ? 'HUMAN' : 'AI' });
+  } catch { /* socket belum siap */ }
 }
