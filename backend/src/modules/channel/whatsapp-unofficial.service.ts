@@ -1038,10 +1038,25 @@ class WhatsAppUnofficialService {
   }
 
   /** Kirim status "sedang mengetik..." (composing) / berhenti (paused) ke lawan chat. */
-  async sendPresence(channelId: string, to: string, state: 'composing' | 'paused') {
+  async sendPresence(channelId: string, to: string, state: 'composing' | 'paused', altJid?: string | null) {
     const instance = this.clients.get(channelId);
-    if (!instance) return;
-    await instance.sock.sendPresenceUpdate(state, this.toJid(to));
+    if (!instance) {
+      logger.warn(`sendPresence dilewati: client ${channelId} tidak aktif`);
+      return;
+    }
+    // Chat modern dialamatkan lewat LID; presence tidak dipetakan otomatis oleh
+    // Baileys seperti sendMessage, jadi kirim ke LID (bila ada) dan nomor asli.
+    const jids = [...new Set([altJid, this.toJid(to)].filter((j): j is string => !!j))];
+    try {
+      // Tanpa status "available", WhatsApp mengabaikan composing.
+      if (state === 'composing') await instance.sock.sendPresenceUpdate('available').catch(() => undefined);
+      const results = await Promise.allSettled(jids.map(jid => instance.sock.sendPresenceUpdate(state, jid)));
+      results.forEach((r, i) => {
+        if (r.status === 'rejected') logger.warn(`sendPresence ${state} gagal ke ${jids[i]}: ${String((r.reason as Error)?.message ?? r.reason)}`);
+      });
+    } catch (err) {
+      logger.warn(`sendPresence error: ${String((err as Error)?.message ?? err)}`);
+    }
   }
 
   async sendTextMessage(channelId: string, to: string, text: string) {

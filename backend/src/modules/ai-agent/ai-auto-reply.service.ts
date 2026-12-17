@@ -68,17 +68,23 @@ function createPacer(opts: {
   channelType: string;
   conversationId: string;
   target: string | null;
+  lid?: string | null;
   behavior: AiBehavior;
   startedAt: number;
 }) {
   const { behavior: b } = opts;
   const isWa = opts.channelType === 'WHATSAPP_UNOFFICIAL' && !!opts.target;
   let first = true;
+  let typingTimer: NodeJS.Timeout | null = null;
 
   const presence = (state: 'composing' | 'paused') =>
     isWa
-      ? whatsAppUnofficialService.sendPresence(opts.channelId, opts.target!, state).catch(() => undefined)
+      ? whatsAppUnofficialService.sendPresence(opts.channelId, opts.target!, state, opts.lid).catch(() => undefined)
       : Promise.resolve();
+
+  const stopTyping = () => {
+    if (typingTimer) { clearInterval(typingTimer); typingTimer = null; }
+  };
 
   const paused = async () => {
     const conv = await prisma.conversation.findUnique({ where: { id: opts.conversationId }, select: { metadata: true } });
@@ -86,6 +92,21 @@ function createPacer(opts: {
   };
 
   return {
+    /**
+     * Mulai animasi "mengetik" sejak AI mulai menyusun jawaban (bukan setelah
+     * jawaban jadi), diperbarui tiap 8 detik sampai done() / pesan terkirim.
+     */
+    begin() {
+      if (!isWa || !b.typingIndicator || typingTimer) return;
+      void presence('composing');
+      const t0 = Date.now();
+      typingTimer = setInterval(() => {
+        // Pengaman: jangan mengetik selamanya kalau proses macet.
+        if (Date.now() - t0 > 120_000) return stopTyping();
+        void presence('composing');
+      }, 8_000);
+      typingTimer.unref?.();
+    },
     /** Tunggu giliran kirim. false = berhenti karena manusia mengambil alih. */
     async beforeSend(text: string): Promise<boolean> {
       if (first) {
@@ -93,11 +114,13 @@ function createPacer(opts: {
         const delayMs = (b.replyDelayMin + Math.random() * (b.replyDelayMax - b.replyDelayMin)) * 1000;
         await sleep(Math.max(0, delayMs - (Date.now() - opts.startedAt)));
       }
-      if (await paused()) { await presence('paused'); return false; }
+      if (await paused()) { stopTyping(); await presence('paused'); return false; }
 
       if (isWa && b.typingIndicator) {
         // Status "mengetik" di WA kedaluwarsa ±10 detik, jadi dikirim ulang tiap 8 detik.
-        let remaining = Math.min(15_000, Math.max(1_200, (text.length / b.typingSpeed) * 1000));
+        // Minimal 2,5 detik supaya animasi sempat terlihat pelanggan.
+        stopTyping();
+        let remaining = Math.min(15_000, Math.max(2_500, (text.length / b.typingSpeed) * 1000));
         while (remaining > 0) {
           await presence('composing');
           const step = Math.min(remaining, 8_000);
@@ -108,7 +131,7 @@ function createPacer(opts: {
       }
       return true;
     },
-    done: () => presence('paused'),
+    done: () => { stopTyping(); return presence('paused'); },
   };
 }
 
@@ -302,9 +325,11 @@ class AiAutoReplyService {
       channelType: channel.type,
       conversationId: input.conversationId,
       target: (conversation?.contact.metadata as { whatsappId?: string } | null)?.whatsappId || conversation?.contact.phone || null,
+      lid: (conversation?.contact.metadata as { lid?: string } | null)?.lid ?? null,
       behavior: aiBehaviorOf(channel.metadata),
       startedAt,
     });
+    pacer.begin();
 
     const messageServiceInstance = new MessageService();
 
@@ -472,6 +497,7 @@ class AiAutoReplyService {
       } else {
         notifyReplyFailed(input, err instanceof Error ? err.message : String(err));
       }
+      await pacer.done();
       return { replied: false, reason: 'generation-failed', welcomeSent, imagesSent: 0, imagesFailed: 0 };
     }
 
