@@ -89,6 +89,7 @@ function ConversationItem({ conversation: c, isActive, onClick }: { conversation
   const unread = c._count?.messages || 0;
   const isTyping = useInboxStore((s) => s.typing[c.id]);
   const aiReplying = useInboxStore((s) => s.aiReplying[c.id]);
+  const replyBy = c.lastReplyBy ?? c.handledBy ?? null;
   const displayPhone = ((c.contact as any).metadata?.whatsappId as string || c.contact.phone || '').replace(/@(c\.us|s\.whatsapp\.net|lid|g\.us|broadcast)$/, '');
   const hasName = /\p{L}/u.test(c.contact.name) && c.contact.name !== displayPhone;
 
@@ -135,12 +136,12 @@ function ConversationItem({ conversation: c, isActive, onClick }: { conversation
           )}
           {unread > 0 && <span className="ml-1 flex-shrink-0 w-5 h-5 bg-primary text-white text-xs rounded-full flex items-center justify-center font-medium">{unread > 9 ? '9+' : unread}</span>}
         </div>
-        {c.lastReplyBy && (
+        {replyBy && (
           <span className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
-            c.lastReplyBy === 'AI' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'
-          } ${aiReplying && c.lastReplyBy === 'AI' ? 'animate-pulse' : ''}`}>
-            {c.lastReplyBy === 'AI' ? <Bot className="w-3 h-3" /> : <User className="w-3 h-3" />}
-            {c.lastReplyBy === 'AI' ? 'Dibalas AI' : 'Dibalas manusia'}
+            replyBy === 'AI' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'
+          } ${aiReplying && replyBy === 'AI' ? 'animate-pulse' : ''}`}>
+            {replyBy === 'AI' ? <Bot className="w-3 h-3" /> : <User className="w-3 h-3" />}
+            {replyBy === 'AI' ? 'Dibalas AI' : 'Dibalas manusia'}
           </span>
         )}
         {c.labels.length > 0 && (

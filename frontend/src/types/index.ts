@@ -103,6 +103,8 @@ export interface Conversation {
   lastMessageAt?: string;
   /** AI | HUMAN | null (belum dibalas). */
   lastReplyBy?: 'AI' | 'HUMAN' | null;
+  /** Cadangan data lama: AI | HUMAN (menetap). */
+  handledBy?: 'AI' | 'HUMAN' | null;
   createdAt: string;
   contact: Contact;
   channel: Pick<Channel, 'id' | 'name' | 'type'>;
