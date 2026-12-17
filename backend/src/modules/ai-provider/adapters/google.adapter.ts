@@ -40,6 +40,7 @@ export const googleAdapter: AiAdapter = {
       usage: {
         inputTokens: res.data?.usageMetadata?.promptTokenCount,
         outputTokens: res.data?.usageMetadata?.candidatesTokenCount,
+        cachedTokens: res.data?.usageMetadata?.cachedContentTokenCount,
       },
     };
   },

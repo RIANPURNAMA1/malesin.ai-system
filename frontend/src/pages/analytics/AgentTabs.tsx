@@ -76,8 +76,8 @@ function AiUsageSection({ filters }: { filters: AnalyticsFilters }) {
     <div className="space-y-4 border-t border-gray-100 pt-4">
       <h3 className="text-sm font-semibold text-gray-800">Pemakaian token & biaya AI</h3>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Stat label="Estimasi biaya" value={usd(t.costUsd)} sub="USD, harga standar provider" accent={COLORS.red} />
-        <Stat label="Total token" value={tokens(t.totalTokens)} sub={`${tokens(t.inputTokens)} input · ${tokens(t.outputTokens)} output`} accent={COLORS.violet} />
+        <Stat label="Estimasi biaya" value={usd(t.costUsd)} sub="USD, estimasi (bukan tagihan)" accent={COLORS.red} />
+        <Stat label="Total token" value={tokens(t.totalTokens)} sub={`${tokens(t.inputTokens)} input · ${tokens(t.outputTokens)} output${(t as { cachedTokens?: number }).cachedTokens ? ` · ${tokens((t as { cachedTokens?: number }).cachedTokens!)} kena cache` : ''}`} accent={COLORS.violet} />
         <Stat label="Panggilan AI" value={tokens(t.calls)} sub="request ke provider" />
         <Stat label="Rata-rata per panggilan" value={t.calls ? tokens(Math.round(t.totalTokens / t.calls)) : '–'} sub={t.calls ? `${usd(t.costUsd / t.calls)} / panggilan` : 'token'} />
       </div>
@@ -107,7 +107,7 @@ function AiUsageSection({ filters }: { filters: AnalyticsFilters }) {
         </Card>
       </div>
       <p className="text-xs text-gray-400">
-        Token dicatat sejak fitur ini aktif. Biaya adalah estimasi dari harga standar provider (tanpa diskon cache/batch); tagihan resmi tetap di dashboard provider.
+        Token dicatat sejak fitur ini aktif. Biaya adalah estimasi dari harga standar provider, sudah memperhitungkan diskon cache sejak fitur Hemat Token aktif. Kredit gratis / free trial tidak dihitung; tagihan resmi tetap di dashboard provider.
         {unpriced.length > 0 && ` Harga belum diketahui untuk: ${unpriced.map(m => m.model).join(', ')} (biaya dihitung $0).`}
       </p>
     </div>

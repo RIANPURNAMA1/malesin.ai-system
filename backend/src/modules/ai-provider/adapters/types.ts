@@ -11,6 +11,8 @@ export interface ProviderConfig {
 export interface AiChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
+  /** Pesan system yang isinya tetap antar panggilan: batas akhir bagian yang boleh di-cache provider. */
+  cache?: boolean;
 }
 
 export interface AiChatParams {
@@ -22,7 +24,17 @@ export interface AiChatParams {
 
 export interface AiChatResult {
   text: string;
-  usage?: { inputTokens?: number; outputTokens?: number };
+  usage?: AiUsage;
+}
+
+/** inputTokens = total input (termasuk yang di-cache). */
+export interface AiUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  /** Input yang dibaca dari cache (lebih murah). */
+  cachedTokens?: number;
+  /** Input yang ditulis ke cache (Anthropic: lebih mahal 25%). */
+  cacheWriteTokens?: number;
 }
 
 /**

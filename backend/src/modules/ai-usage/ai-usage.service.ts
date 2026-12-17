@@ -3,6 +3,7 @@ import prisma from '../../config/database';
 import logger from '../../utils/logger';
 import { AnalyticsQuery, range } from '../analytics/analytics.service';
 import { estimateCost, priceFor } from './ai-usage.pricing';
+import type { AiUsage } from '../ai-provider/adapters/types';
 
 export type AiUsageSource = 'PLAYGROUND' | 'AUTO_REPLY' | 'FOLLOW_UP' | 'CRM_PIPELINE' | 'STYLE_PROFILE' | 'OTHER';
 
@@ -19,12 +20,14 @@ export function recordAiUsage(
   meta: AiUsageMeta,
   provider: string,
   model: string,
-  usage?: { inputTokens?: number; outputTokens?: number },
+  usage?: AiUsage,
 ) {
   const inputTokens = Math.max(0, Math.round(usage?.inputTokens ?? 0));
   const outputTokens = Math.max(0, Math.round(usage?.outputTokens ?? 0));
+  const cachedTokens = Math.min(inputTokens, Math.max(0, Math.round(Number(usage?.cachedTokens ?? 0)) || 0));
+  const cacheWriteTokens = Math.max(0, Math.round(Number(usage?.cacheWriteTokens ?? 0)) || 0);
   if (!meta.companyId || (!inputTokens && !outputTokens)) return;
-  const cost = estimateCost(provider, model, inputTokens, outputTokens);
+  const cost = estimateCost(provider, model, inputTokens, outputTokens, cachedTokens, cacheWriteTokens);
   prisma.aiUsageLog
     .create({
       data: {
@@ -35,6 +38,7 @@ export function recordAiUsage(
         source: meta.source,
         inputTokens,
         outputTokens,
+        cachedTokens,
         costUsd: cost,
       },
     })
@@ -48,7 +52,7 @@ export async function aiUsageSummary(companyId: string, q: AnalyticsQuery) {
     createdAt: { gte: from, lte: to },
     ...(q.agentId ? { agentId: q.agentId } : {}),
   };
-  const sum = { inputTokens: true, outputTokens: true, costUsd: true } as const;
+  const sum = { inputTokens: true, outputTokens: true, cachedTokens: true, costUsd: true } as const;
 
   const [total, byAgent, byModel, bySource, dailyRows, agents] = await Promise.all([
     prisma.aiUsageLog.aggregate({ where, _sum: sum, _count: { _all: true } }),
@@ -67,11 +71,11 @@ export async function aiUsageSummary(companyId: string, q: AnalyticsQuery) {
   ]);
   const agentName = new Map(agents.map(a => [a.id, a.name]));
 
-  type Row = { _sum: { inputTokens: number | null; outputTokens: number | null; costUsd: unknown }; _count: { _all: number } };
+  type Row = { _sum: { inputTokens: number | null; outputTokens: number | null; cachedTokens?: number | null; costUsd: unknown }; _count: { _all: number } };
   const stats = (r: Row) => {
     const inputTokens = num(r._sum.inputTokens);
     const outputTokens = num(r._sum.outputTokens);
-    return { calls: r._count._all, inputTokens, outputTokens, totalTokens: inputTokens + outputTokens, costUsd: num(r._sum.costUsd) };
+    return { calls: r._count._all, inputTokens, outputTokens, cachedTokens: num(r._sum.cachedTokens), totalTokens: inputTokens + outputTokens, costUsd: num(r._sum.costUsd) };
   };
   const byCost = <T extends { costUsd: number; totalTokens: number }>(a: T, b: T) => b.costUsd - a.costUsd || b.totalTokens - a.totalTokens;
 

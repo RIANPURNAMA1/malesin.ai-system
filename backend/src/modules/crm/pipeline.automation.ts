@@ -3,6 +3,7 @@ import prisma from '../../config/database';
 import logger from '../../utils/logger';
 import { decrypt } from '../../utils/encryption';
 import { aiProviderService } from '../ai-provider/ai-provider.service';
+import { backgroundModelOf } from '../ai-agent/ai-token-saver.config';
 import { getIO } from '../../sockets/socket.server';
 import { changeStage, ensureDefaultPipeline, emitDeal } from './pipeline.service';
 
@@ -153,7 +154,8 @@ export async function classifyDeal(dealId: string) {
   ].join('\n');
 
   const result = await aiProviderService.chat(agent.provider, decrypt(agent.apiKey), {
-    model: agent.model,
+    // Hemat Token: analisis latar memakai model hemat bila diatur.
+    model: backgroundModelOf(agent),
     messages: [{ role: 'system', content: system }, { role: 'user', content: `Percakapan:\n${transcript}` }],
     temperature: 0,
     maxTokens: 300,

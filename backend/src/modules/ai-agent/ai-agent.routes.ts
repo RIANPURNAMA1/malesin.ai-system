@@ -7,6 +7,7 @@ import { aiEvaluationService } from './ai-evaluation.service';
 import { aiLearningService } from './ai-learning.service';
 import { aiStyleService } from './ai-style.service';
 import { aiScheduleService } from './ai-schedule.service';
+import { aiTokenSaverService } from './ai-token-saver.config';
 import { getOrchestration, saveOrchestration } from './ai-orchestration';
 import { success } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
@@ -76,6 +77,15 @@ router.get('/:id/schedule', (req: AuthRequest, res, next) => {
 router.put('/:id/schedule', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
   aiScheduleService.save(req.user!.companyId, req.params.id, req.body ?? {})
     .then(data => success(res, data, 'Jadwal kerja disimpan')).catch(next);
+});
+
+// Hemat token: pengaturan penghematan prompt per agent.
+router.get('/:id/token-saver', (req: AuthRequest, res, next) => {
+  aiTokenSaverService.get(req.user!.companyId, req.params.id).then(data => success(res, data)).catch(next);
+});
+router.put('/:id/token-saver', authorize('OWNER', 'ADMIN'), (req: AuthRequest, res, next) => {
+  aiTokenSaverService.save(req.user!.companyId, req.params.id, req.body ?? {})
+    .then(data => success(res, data, 'Pengaturan hemat token disimpan')).catch(next);
 });
 
 // Meniru gaya admin: contoh balasan di prompt + profil gaya.

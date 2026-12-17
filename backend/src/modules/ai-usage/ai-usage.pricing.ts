@@ -75,9 +75,43 @@ export function priceFor(provider: string, model: string): [number, number] | nu
   return best ? table[best] : null;
 }
 
-/** Estimasi biaya USD; null bila harga model tidak dikenal. */
-export function estimateCost(provider: string, model: string, inputTokens: number, outputTokens: number): number | null {
+/**
+ * Pengali harga input untuk token yang dibaca dari cache (perkiraan harga publik):
+ * OpenAI gpt-5 10%, gpt-4.1/o3/o4 25%, gpt-4o/o1 50%; Anthropic 10%; Gemini 25%; Groq 50%.
+ */
+export function cacheReadFactor(provider: string, model: string): number {
+  const name = model.toLowerCase();
+  if (provider === 'ANTHROPIC') return 0.1;
+  if (provider === 'GOOGLE') return 0.25;
+  if (provider === 'GROQ') return 0.5;
+  if (provider === 'OPENAI') {
+    if (name.startsWith('gpt-5')) return 0.1;
+    if (/^(gpt-4\.1|o3|o4)/.test(name)) return 0.25;
+    return 0.5;
+  }
+  return 1;
+}
+
+/** Penulisan cache Anthropic lebih mahal 25% dari input biasa. */
+const CACHE_WRITE_FACTOR = 1.25;
+
+/**
+ * Estimasi biaya USD; null bila harga model tidak dikenal.
+ * `cachedTokens` / `cacheWriteTokens` adalah bagian dari `inputTokens`.
+ */
+export function estimateCost(
+  provider: string,
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+  cachedTokens = 0,
+  cacheWriteTokens = 0,
+): number | null {
   const price = priceFor(provider, model);
   if (!price) return null;
-  return (inputTokens * price[0] + outputTokens * price[1]) / 1_000_000;
+  const cached = Math.min(cachedTokens, inputTokens);
+  const written = Math.min(cacheWriteTokens, inputTokens - cached);
+  const plain = inputTokens - cached - written;
+  const input = plain * price[0] + cached * price[0] * cacheReadFactor(provider, model) + written * price[0] * CACHE_WRITE_FACTOR;
+  return (input + outputTokens * price[1]) / 1_000_000;
 }

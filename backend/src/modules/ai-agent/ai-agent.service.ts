@@ -15,6 +15,7 @@ import { normalizeFollowUpConfig } from './ai-followup.config';
 import { normalizeRoutingConfig, decideRouting, ESCALATION_INSTRUCTION, ESCALATION_TOKEN_RE } from './ai-routing.config';
 import { AiUsageSource } from '../ai-usage/ai-usage.service';
 import { aiStyleService } from './ai-style.service';
+import { normalizeTokenSaverConfig, TokenSaverConfig } from './ai-token-saver.config';
 
 /** Batas riwayat chat uji yang dikirim ke AI (cukup untuk konteks, hemat token). */
 const TEST_HISTORY_LIMIT = 20;
@@ -174,6 +175,8 @@ export interface AiReplyAgent {
   version?: number;
   temperature: number;
   maxTokens: number;
+  /** Pengaturan Hemat Token (JSON mentah dari database). */
+  tokenSaverConfig?: unknown;
 }
 
 type ContextEntry = {
@@ -502,9 +505,11 @@ export class AiAgentService {
 
     // Samakan dengan auto-reply WhatsApp: kirim riwayat + data pelanggan yang
     // sudah diisi, supaya AI tidak menanyakan ulang data diri di tiap pesan.
+    // Uji agent memakai pengaturan Hemat Token agent supaya hasilnya sama dengan chat asli.
+    const testSaver = normalizeTokenSaverConfig((agent as { tokenSaverConfig?: unknown } | null)?.tokenSaverConfig);
     const history: AiChatMessage[] = (Array.isArray(dto.history) ? dto.history : [])
       .filter(m => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
-      .slice(-TEST_HISTORY_LIMIT)
+      .slice(-Math.min(TEST_HISTORY_LIMIT, testSaver.historyMessages))
       .map(m => ({ role: m.role as 'user' | 'assistant', content: m.content.slice(0, 4000) }));
     const conversationContext = [
       buildConversationStateContext({ customerData: extractCustomerData(history, dto.message) }),
@@ -558,6 +563,7 @@ ${text}`.trim();
       additionalInstructions: dto.additionalInstructions !== undefined ? dto.additionalInstructions : agent?.additionalInstructions,
       allowEscalation: !dto.correction && routing.escalation.enabled && routing.escalation.onAiUnsure,
       usageSource: 'PLAYGROUND',
+      tokenSaver: testSaver,
     });
     if (generated.escalate) {
       return preview('⚙️ [AI tidak yakin → eskalasi ke admin. AI dijeda di chat asli.]', routing.escalation.handoffMessage);
@@ -595,6 +601,7 @@ ${generated.reply}` } : generated;
       conversationFlow: agent.conversationFlow,
       communicationRules: agent.communicationRules,
       additionalInstructions: agent.additionalInstructions,
+      tokenSaver: normalizeTokenSaverConfig(agent.tokenSaverConfig),
     });
   }
 
@@ -623,8 +630,11 @@ ${generated.reply}` } : generated;
     conversationFlow?: string | null;
     communicationRules?: string | null;
     additionalInstructions?: unknown;
+    /** Hemat Token; kosong = perilaku lama (tanpa penghematan). */
+    tokenSaver?: TokenSaverConfig;
   }): Promise<AiReplyResult> {
     const { companyId, agentId, message } = params;
+    const saver = params.tokenSaver ?? normalizeTokenSaverConfig(null);
 
     // --- Retrieval knowledge (RAG) + media yang menempel pada knowledge ---
     let knowledgeEntries: ContextEntry[] = [];
@@ -670,7 +680,7 @@ ${generated.reply}` } : generated;
         knowledgeEntries = knowledgeEntries.filter(e => e.title !== MAIN_DOC_TITLE);
       }
     }
-    knowledgeEntries = knowledgeEntries.slice(0, 8);
+    knowledgeEntries = knowledgeEntries.slice(0, saver.maxKnowledge);
     if (params.extraKnowledge?.length) {
       knowledgeEntries = [...params.extraKnowledge.map(k => ({ ...k, media: [] })), ...knowledgeEntries];
       usedKnowledge = [...params.extraKnowledge.map(k => k.title), ...usedKnowledge];
@@ -700,7 +710,9 @@ ${generated.reply}` } : generated;
     if (params.useMedia && agentId) {
       const activeMedia = await aiMediaService.activeForAgent(companyId, agentId);
       keywordMedia = aiMediaService.matchByKeywords(activeMedia, message);
-      for (const m of activeMedia) {
+      // Hemat token: katalog hanya berisi media yang kata kuncinya cocok dengan pesan.
+      const offered = saver.mediaOnlyRelevant ? activeMedia.filter(m => keywordMedia.some(k => k.id === m.id)) : activeMedia;
+      for (const m of offered) {
         allowedMedia.push({
           id: m.id,
           title: m.title,
@@ -708,7 +720,7 @@ ${generated.reply}` } : generated;
           caption: m.caption || m.title,
         });
       }
-      mediaCatalog = aiMediaService.buildCatalog(activeMedia);
+      mediaCatalog = offered.length ? aiMediaService.buildCatalog(offered) : '';
     }
 
     const mediaInstruction = allowedMedia.length ? knowledgeService.buildMediaInstruction() : '';
@@ -729,27 +741,53 @@ ${generated.reply}` } : generated;
       : '';
     // Gaya admin manusia (profil + contoh balasan paling mirip). Gagal = lanjut tanpa contoh.
     const adminStyle = agentId
-      ? await aiStyleService.promptContext(companyId, agentId, retrievalQuery).catch(err => {
+      ? await aiStyleService.promptContext(companyId, agentId, retrievalQuery, saver.maxStyleExamples).catch(err => {
           logger.warn('Gagal memuat contoh gaya admin', err);
           return '';
         })
       : '';
-    const system = [
-      params.systemPrompt,
-      mainDoc ? mainDocContext(mainDoc) : '',
-      CONVERSATION_ANTI_LOOP_RULES,
-      params.conversationContext,
-      behavior,
-      adminStyle,
-      antiRepeatContext(params.avoidRepeat),
-      knowledgeContext,
-      imageUrlInstruction,
-      mediaInstruction,
-      mediaCatalog,
-      params.allowEscalation ? ESCALATION_INSTRUCTION : '',
-    ]
-      .filter(Boolean)
-      .join('\n\n');
+    const join = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join('\n\n');
+    let systemMessages: AiChatMessage[];
+    if (saver.cacheOptimize) {
+      // Hemat token: bagian yang SAMA di setiap panggilan diletakkan paling depan
+      // supaya provider memakai cache (input jauh lebih murah); yang berubah di belakang.
+      const fixed = join([
+        params.systemPrompt,
+        mainDoc ? mainDocContext(mainDoc) : '',
+        CONVERSATION_ANTI_LOOP_RULES,
+        behavior,
+        params.allowEscalation ? ESCALATION_INSTRUCTION : '',
+      ]);
+      const dynamic = join([
+        params.conversationContext,
+        adminStyle,
+        knowledgeContext,
+        imageUrlInstruction,
+        mediaInstruction,
+        mediaCatalog,
+        antiRepeatContext(params.avoidRepeat),
+      ]);
+      systemMessages = [
+        ...(fixed ? [{ role: 'system' as const, content: fixed, cache: true }] : []),
+        ...(dynamic ? [{ role: 'system' as const, content: dynamic }] : []),
+      ];
+    } else {
+      const system = join([
+        params.systemPrompt,
+        mainDoc ? mainDocContext(mainDoc) : '',
+        CONVERSATION_ANTI_LOOP_RULES,
+        params.conversationContext,
+        behavior,
+        adminStyle,
+        antiRepeatContext(params.avoidRepeat),
+        knowledgeContext,
+        imageUrlInstruction,
+        mediaInstruction,
+        mediaCatalog,
+        params.allowEscalation ? ESCALATION_INSTRUCTION : '',
+      ]);
+      systemMessages = system ? [{ role: 'system', content: system }] : [];
+    }
 
     const conversation = [...(params.history ?? [])];
     const current: AiChatMessage = { role: 'user', content: message.trim() };
@@ -764,10 +802,7 @@ ${generated.reply}` } : generated;
       conversation.push(current);
     }
 
-    const messages: AiChatMessage[] = [
-      ...(system ? [{ role: 'system' as const, content: system }] : []),
-      ...conversation,
-    ];
+    const messages: AiChatMessage[] = [...systemMessages, ...conversation];
 
     const result = await aiProviderService.chat(params.provider, params.apiKey, {
       model: params.model,

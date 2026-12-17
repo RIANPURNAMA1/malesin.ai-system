@@ -10,6 +10,7 @@ import { escalateConversation, applyRoutingRules, aiReplyLimitReached } from './
 import { whatsAppUnofficialService } from '../channel/whatsapp-unofficial.service';
 import { resolveConversationAgent, handoffContext } from './ai-orchestration';
 import { isWithinSchedule } from './ai-schedule.service';
+import { normalizeTokenSaverConfig } from './ai-token-saver.config';
 import {
   buildConversationStateContext,
   extractCustomerData,
@@ -419,7 +420,8 @@ class AiAutoReplyService {
     // --- Konteks & state percakapan (anti-loop) ---
     // Dimuat SETELAH pesan sambutan dikirim supaya sambutan ikut dihitung
     // sebagai jawaban sebelumnya (AI tidak boleh mengulanginya).
-    const history = await loadConversationHistory(input.conversationId, text);
+    const saver = normalizeTokenSaverConfig(agent.tokenSaverConfig);
+    const history = await loadConversationHistory(input.conversationId, text, saver.historyMessages);
     const state = await readAiState(input.conversationId);
     const customerData = extractCustomerData(history, text);
     const previousReplies = await loadRecentAssistantReplies(input.conversationId, 2);
@@ -440,6 +442,7 @@ class AiAutoReplyService {
       version: agent.version,
       temperature: agent.temperature,
       maxTokens: agent.maxTokens,
+      tokenSaverConfig: agent.tokenSaverConfig,
     };
     const generate = (avoidRepeat?: string) =>
       aiAgentService.replyForAgent(input.companyId, agentConfig, {

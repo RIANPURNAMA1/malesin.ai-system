@@ -129,12 +129,15 @@ function placeholderOf(type: string, direction: string): string {
  */
 export async function loadConversationHistory(
   conversationId: string,
-  currentMessage?: string
+  currentMessage?: string,
+  /** Hemat Token: jumlah pesan terakhir yang diambil (default 40). */
+  maxMessages: number = HISTORY_TAKE
 ): Promise<AiChatMessage[]> {
   const rows = await prisma.message.findMany({
     where: { conversationId },
     orderBy: { sentAt: 'desc' },
-    take: HISTORY_TAKE,
+    // +1 karena pesan yang sedang diproses ikut terambil lalu dibuang dari ekor.
+    take: maxMessages >= HISTORY_TAKE ? HISTORY_TAKE : Math.max(1, maxMessages) + 1,
     select: { direction: true, type: true, content: true },
   });
 

@@ -82,10 +82,12 @@ class AiStyleService {
    * Blok prompt gaya admin (profil + contoh paling mirip) untuk satu balasan.
    * Mengembalikan string kosong bila tidak ada yang bisa dipakai.
    */
-  async promptContext(companyId: string, agentId: string, query: string): Promise<string> {
+  /** `maxExamplesCap` (Hemat Token) membatasi jumlah contoh; tidak pernah melebihi pengaturan gaya. */
+  async promptContext(companyId: string, agentId: string, query: string, maxExamplesCap?: number): Promise<string> {
     const agent = await prisma.aiAgent.findFirst({ where: { id: agentId, companyId }, select: { styleConfig: true } });
     if (!agent) return '';
-    const config = normalizeStyleConfig(agent.styleConfig);
+    const base = normalizeStyleConfig(agent.styleConfig);
+    const config = maxExamplesCap === undefined ? base : { ...base, maxExamples: Math.min(base.maxExamples, maxExamplesCap) };
     const parts: string[] = [];
 
     if (config.profile) {
@@ -95,7 +97,7 @@ class AiStyleService {
       );
     }
 
-    if (config.useAdminExamples) {
+    if (config.useAdminExamples && config.maxExamples > 0) {
       const pool = await adminReplies(companyId, agentId, EXAMPLE_POOL);
       if (pool.length) {
         const entries = pool.map(p => ({ title: oneLine(p.question, EXAMPLE_Q_MAX), content: oneLine(p.answer, EXAMPLE_A_MAX) }));

@@ -331,6 +331,25 @@ export interface AiScheduleConfig {
   days: AiScheduleDay[];
 }
 
+/** Hemat Token per AI agent. */
+export type AiTokenSaverMode = 'OFF' | 'BALANCED' | 'MAX' | 'CUSTOM';
+export interface AiTokenSaverConfig {
+  mode: AiTokenSaverMode;
+  cacheOptimize: boolean;
+  mediaOnlyRelevant: boolean;
+  historyMessages: number;
+  maxKnowledge: number;
+  maxStyleExamples: number;
+  backgroundModel: string | null;
+}
+export interface AiTokenSaverStats {
+  calls: number;
+  avgInputTokens: number;
+  avgOutputTokens: number;
+  avgCachedTokens: number;
+  costUsd: number;
+}
+
 /** Saran Q&A dari balasan admin manusia, menunggu persetujuan sebelum dipakai AI. */
 export interface AiLearningSuggestion {
   id: string;

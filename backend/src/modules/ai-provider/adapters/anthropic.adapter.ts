@@ -17,13 +17,18 @@ export const anthropicAdapter: AiAdapter = {
 
   async chat(apiKey: string, params: AiChatParams): Promise<AiChatResult> {
     const { system, conversation } = splitSystemMessage(params.messages);
+    // Bagian system yang tetap ditandai cache_control supaya panggilan berikutnya membaca dari cache.
+    const sysMsgs = params.messages.filter(m => m.role === 'system');
+    const systemBlocks = sysMsgs.some(m => m.cache)
+      ? sysMsgs.map(m => ({ type: 'text', text: m.content, ...(m.cache ? { cache_control: { type: 'ephemeral' } } : {}) }))
+      : null;
     const res = await axios.post(
       `${BASE}/messages`,
       {
         model: params.model,
         max_tokens: params.maxTokens ?? 1024,
         temperature: params.temperature ?? 0.7,
-        ...(system ? { system } : {}),
+        ...(systemBlocks ? { system: systemBlocks } : system ? { system } : {}),
         messages: conversation.map(m => ({ role: m.role, content: m.content })),
       },
       {
@@ -37,10 +42,13 @@ export const anthropicAdapter: AiAdapter = {
       .join('');
     return {
       text,
-      usage: {
-        inputTokens: res.data?.usage?.input_tokens,
-        outputTokens: res.data?.usage?.output_tokens,
-      },
+      usage: (() => {
+        const u = res.data?.usage ?? {};
+        const read = Number(u.cache_read_input_tokens ?? 0);
+        const write = Number(u.cache_creation_input_tokens ?? 0);
+        // input_tokens Anthropic TIDAK termasuk token cache, jadi dijumlahkan.
+        return { inputTokens: Number(u.input_tokens ?? 0) + read + write, outputTokens: u.output_tokens, cachedTokens: read, cacheWriteTokens: write };
+      })(),
     };
   },
 };

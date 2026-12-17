@@ -1,5 +1,5 @@
 import api from './api';
-import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig, AiStyleConfig, AiScheduleConfig } from '../types';
+import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig, AiStyleConfig, AiScheduleConfig, AiTokenSaverConfig, AiTokenSaverStats } from '../types';
 
 export const messageService = {
   list: (conversationId: string, page = 1, limit = 50) =>
@@ -162,6 +162,10 @@ export const aiAgentService = {
     api.put<ApiResponse<AiOrchestrationConfig>>(`/ai-agents/${id}/orchestration`, config).then(r => r.data.data),
 
   /** Jadwal kerja AI agent. */
+  getTokenSaver: (id: string) =>
+    api.get<ApiResponse<{ config: AiTokenSaverConfig; stats: AiTokenSaverStats }>>(`/ai-agents/${id}/token-saver`).then(r => r.data.data),
+  saveTokenSaver: (id: string, config: AiTokenSaverConfig) =>
+    api.put<ApiResponse<{ config: AiTokenSaverConfig; stats: AiTokenSaverStats }>>(`/ai-agents/${id}/token-saver`, config).then(r => r.data.data),
   getSchedule: (id: string) =>
     api.get<ApiResponse<{ config: AiScheduleConfig; activeNow: boolean }>>(`/ai-agents/${id}/schedule`).then(r => r.data.data),
   saveSchedule: (id: string, config: AiScheduleConfig) =>

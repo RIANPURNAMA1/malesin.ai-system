@@ -1,9 +1,20 @@
+import { useState } from 'react';
 import { Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { providerMeta, PROVIDER_ORDER } from '../../constants/aiProviders';
 import type { AgentEditor } from './useAgentEditor';
+import { MODEL_PRESETS } from './constants';
+
+const CUSTOM = '__custom__';
+const TAG_CLS = { Hemat: 'bg-emerald-50 text-emerald-700', Seimbang: 'bg-blue-50 text-blue-700', Pintar: 'bg-violet-50 text-violet-700' } as const;
 
 export default function ConfigTab({ ed }: { ed: AgentEditor }) {
   const { id, isEdit, form, errors, showKey, setShowKey, modelOptions, setModelOptions, setConnectionResult, providers, agent, set, loadModelsMutation, keyPlaceholder } = ed;
+  const [customModel, setCustomModel] = useState(false);
+  const presets = MODEL_PRESETS[form.provider] ?? [];
+  const presetIds = new Set(presets.map(m => m.id));
+  const accountModels = [...new Set(modelOptions)].filter(m => !presetIds.has(m));
+  const unknownCurrent = !!form.model && !customModel && !presetIds.has(form.model) && !accountModels.includes(form.model);
+  const selectedPreset = presets.find(m => m.id === form.model);
   return (
     <div className="space-y-6">
       <section className="glass-card rounded-2xl p-6">
@@ -115,17 +126,52 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
               Load Models
             </button>
           </div>
-          <input
-            list="ai-model-options"
-            value={form.model}
-            onChange={e => set('model', e.target.value)}
-            placeholder="Pilih atau ketik nama model"
-            className={`w-full rounded-xl border ${errors.model ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 font-mono focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
-          />
-          <datalist id="ai-model-options">
-            {modelOptions.map(m => <option key={m} value={m} />)}
-          </datalist>
+          <select
+            value={customModel ? CUSTOM : form.model}
+            onChange={e => {
+              if (e.target.value === CUSTOM) { setCustomModel(true); return; }
+              setCustomModel(false);
+              set('model', e.target.value);
+            }}
+            className={`w-full rounded-xl border ${errors.model ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
+          >
+            {!form.model && <option value="">— Pilih model —</option>}
+            {presets.length > 0 && (
+              <optgroup label="Rekomendasi (harga per 1 juta token input / output)">
+                {presets.map(m => (
+                  <option key={m.id} value={m.id}>{m.label} · {m.tag} · {m.price}</option>
+                ))}
+              </optgroup>
+            )}
+            {accountModels.length > 0 && (
+              <optgroup label="Model lain dari akun Anda">
+                {accountModels.map(m => <option key={m} value={m}>{m}</option>)}
+              </optgroup>
+            )}
+            {unknownCurrent && (
+              <optgroup label="Dipakai sekarang">
+                <option value={form.model}>{form.model}</option>
+              </optgroup>
+            )}
+            <option value={CUSTOM}>✎ Ketik nama model manual…</option>
+          </select>
+          {customModel && (
+            <input
+              autoFocus
+              value={form.model}
+              onChange={e => set('model', e.target.value)}
+              placeholder="Ketik nama model, mis. gpt-4.1-mini"
+              className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 font-mono focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20"
+            />
+          )}
+          {selectedPreset && (
+            <p className="flex items-center gap-2 text-xs text-gray-500">
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${TAG_CLS[selectedPreset.tag]}`}>{selectedPreset.tag}</span>
+              <span className="font-mono">{selectedPreset.id}</span> · {selectedPreset.price} per 1 juta token
+            </p>
+          )}
           {errors.model && <p className="text-xs text-danger">{errors.model}</p>}
+          <p className="text-[11px] text-gray-400">Klik Load Models untuk menambahkan semua model yang tersedia di akun Anda ke daftar.</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -52,6 +52,7 @@ export const openaiAdapter: AiAdapter = {
       usage: {
         inputTokens: res.data?.usage?.prompt_tokens,
         outputTokens: res.data?.usage?.completion_tokens,
+        cachedTokens: res.data?.usage?.prompt_tokens_details?.cached_tokens,
       },
     };
   },
