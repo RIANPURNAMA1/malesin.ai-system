@@ -635,6 +635,8 @@ model Pipeline {
   autoCreateDeals Boolean  @default(true)
   /// Deal tanpa aktivitas selama N hari dipindah ke tahap kalah (0 = nonaktif).
   lostAfterDays   Int      @default(7)
+  /// Verifikasi bukti bayar: { enabled, amounts[{label,amount}], tolerance, maxAgeDays, receivers[], visionModel }
+  paymentProofConfig Json?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

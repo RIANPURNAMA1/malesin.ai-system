@@ -24,7 +24,15 @@ export const openaiAdapter: AiAdapter = {
     const maxTokens = params.maxTokens ?? 1024;
     const body: Record<string, unknown> = {
       model: params.model,
-      messages: params.messages.map(m => ({ role: m.role, content: m.content })),
+      messages: params.messages.map(m => ({
+        role: m.role,
+        content: m.images?.length
+          ? [
+              { type: 'text', text: m.content },
+              ...m.images.map(i => ({ type: 'image_url', image_url: { url: `data:${i.mimeType};base64,${i.data}` } })),
+            ]
+          : m.content,
+      })),
       max_completion_tokens: isReasoning ? Math.max(maxTokens, 4096) : maxTokens,
     };
     if (!isReasoning) body.temperature = params.temperature ?? 0.7;

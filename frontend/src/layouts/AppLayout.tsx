@@ -19,7 +19,7 @@ import toast from 'react-hot-toast';
 const navGroups = [
   [
     { to: '/inbox', icon: MessageCircle, label: 'Chat' },
-    { to: '/contacts', icon: Users, label: 'Contacts' },
+    { to: '/contacts', icon: Users, label: 'CRM' },
   ],
   [
     { to: '/analytics', icon: BarChart3, label: 'Analytics' },

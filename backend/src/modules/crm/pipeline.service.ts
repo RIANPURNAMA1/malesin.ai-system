@@ -1,5 +1,6 @@
 import { Prisma, Deal, PipelineStage } from '@prisma/client';
 import prisma from '../../config/database';
+import { normalizePaymentProofConfig } from './payment-proof.config';
 import { createError } from '../../middlewares/error.middleware';
 import { getIO } from '../../sockets/socket.server';
 
@@ -121,7 +122,7 @@ export const pipelineService = {
     });
   },
 
-  async update(companyId: string, id: string, dto: { name?: string; autoMode?: string; autoCreateDeals?: boolean; lostAfterDays?: number; isDefault?: boolean }) {
+  async update(companyId: string, id: string, dto: { name?: string; autoMode?: string; autoCreateDeals?: boolean; lostAfterDays?: number; isDefault?: boolean; paymentProofConfig?: unknown }) {
     await ownedPipeline(companyId, id);
     if (dto.autoMode && !['AUTO', 'SUGGEST', 'MANUAL'].includes(dto.autoMode)) throw createError('Mode otomasi tidak valid', 400);
     const lost = dto.lostAfterDays === undefined ? undefined : Math.max(0, Math.min(365, Math.round(Number(dto.lostAfterDays) || 0)));
@@ -136,6 +137,7 @@ export const pipelineService = {
           ...(typeof dto.autoCreateDeals === 'boolean' ? { autoCreateDeals: dto.autoCreateDeals } : {}),
           ...(lost !== undefined ? { lostAfterDays: lost } : {}),
           ...(dto.isDefault ? { isDefault: true } : {}),
+          ...(dto.paymentProofConfig !== undefined ? { paymentProofConfig: normalizePaymentProofConfig(dto.paymentProofConfig) as unknown as Prisma.InputJsonValue } : {}),
         },
         include: { stages: stagesOrder },
       });
@@ -306,6 +308,11 @@ export const pipelineService = {
       lostReason: stage.kind === 'LOST' ? sug.reason : undefined,
       message: `Saran AI diterima${sug.reason ? `: ${sug.reason}` : ''}`,
     });
+    // Closing dari bukti bayar: nilai deal diisi dari nominal yang terbaca.
+    const amount = (sug as { amount?: number }).amount;
+    if (stage.kind === 'WON' && typeof amount === 'number' && amount > 0) {
+      await prisma.deal.update({ where: { id }, data: { value: Math.round(amount) } });
+    }
     return { accepted: true };
   },
 

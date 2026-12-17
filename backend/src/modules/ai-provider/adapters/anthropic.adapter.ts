@@ -29,7 +29,15 @@ export const anthropicAdapter: AiAdapter = {
         max_tokens: params.maxTokens ?? 1024,
         temperature: params.temperature ?? 0.7,
         ...(systemBlocks ? { system: systemBlocks } : system ? { system } : {}),
-        messages: conversation.map(m => ({ role: m.role, content: m.content })),
+        messages: conversation.map(m => ({
+          role: m.role,
+          content: m.images?.length
+            ? [
+                ...m.images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.mimeType, data: i.data } })),
+                { type: 'text', text: m.content },
+              ]
+            : m.content,
+        })),
       },
       {
         headers: { 'x-api-key': apiKey, 'anthropic-version': VERSION, 'Content-Type': 'application/json' },

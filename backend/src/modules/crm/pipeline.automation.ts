@@ -22,7 +22,7 @@ const AUTO_CONFIDENCE = 0.8;
 const SUGGEST_CONFIDENCE = 0.5;
 const MAX_AUTO_JUMP = 2;
 const STALE_CHECK_MS = 10 * 60_000;
-const PAYMENT_RE = /\b(no\.?\s?rek(ening)?|rekening|transfer ke|virtual account|kode va|\bva\b|qris|link pembayaran|link bayar|bayar(nya)? (ke|via|melalui)|payment link|invoice)\b/i;
+export const PAYMENT_RE = /\b(no\.?\s?rek(ening)?|rekening|transfer ke|virtual account|kode va|\bva\b|qris|link pembayaran|link bayar|bayar(nya)? (ke|via|melalui)|payment link|invoice)\b/i;
 
 const timers = new Map<string, { timer: NodeJS.Timeout; count: number }>();
 
@@ -108,7 +108,7 @@ function scheduleAi(dealId: string, text?: string | null) {
   timers.set(dealId, { timer: setTimeout(run, AI_DEBOUNCE_MS), count });
 }
 
-async function pickAgent(companyId: string, channelId?: string) {
+export async function pickAgent(companyId: string, channelId?: string) {
   const channel = channelId ? await prisma.channel.findUnique({ where: { id: channelId }, select: { metadata: true } }) : null;
   const agentId = (channel?.metadata as { aiAgentId?: string } | null)?.aiAgentId;
   return (agentId && await prisma.aiAgent.findFirst({ where: { id: agentId, companyId, isActive: true } }))

@@ -5,7 +5,7 @@ import { AnalyticsQuery, range } from '../analytics/analytics.service';
 import { estimateCost, priceFor } from './ai-usage.pricing';
 import type { AiUsage } from '../ai-provider/adapters/types';
 
-export type AiUsageSource = 'PLAYGROUND' | 'AUTO_REPLY' | 'FOLLOW_UP' | 'CRM_PIPELINE' | 'STYLE_PROFILE' | 'OTHER';
+export type AiUsageSource = 'PLAYGROUND' | 'AUTO_REPLY' | 'FOLLOW_UP' | 'CRM_PIPELINE' | 'PAYMENT_PROOF' | 'STYLE_PROFILE' | 'OTHER';
 
 export interface AiUsageMeta {
   companyId: string;

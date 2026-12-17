@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { X, Plus, Trash2, ArrowUp, ArrowDown, Loader2 } from 'lucide-react';
+import { X, Plus, Trash2, ArrowUp, ArrowDown, Loader2, ReceiptText } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { crmApi, Pipeline, Stage, AutoMode, AUTO_MODE_LABEL, AUTO_RULE_LABEL, errMsg } from './api';
+import { crmApi, Pipeline, Stage, AutoMode, PaymentProofConfig, AUTO_MODE_LABEL, AUTO_RULE_LABEL, errMsg } from './api';
 
 const INPUT = 'w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-primary/50 focus:outline-none';
 type Draft = Partial<Stage> & { key: string };
@@ -15,11 +15,15 @@ export default function PipelineSettings({ pipeline, onClose }: { pipeline: Pipe
   const [autoCreate, setAutoCreate] = useState(pipeline.autoCreateDeals);
   const [lostDays, setLostDays] = useState(pipeline.lostAfterDays);
   const [isDefault, setIsDefault] = useState(pipeline.isDefault);
+  const [proof, setProof] = useState<PaymentProofConfig>({
+    enabled: false, amounts: [], tolerance: 0, maxAgeDays: 3, receivers: [], visionModel: null,
+    ...(pipeline.paymentProofConfig ?? {}),
+  });
   const [stages, setStages] = useState<Draft[]>(pipeline.stages.map(s => ({ ...s, key: s.id })));
 
   const save = useMutation({
     mutationFn: async () => {
-      await crmApi.updatePipeline(pipeline.id, { name, autoMode, autoCreateDeals: autoCreate, lostAfterDays: lostDays, ...(isDefault ? { isDefault: true } : {}) });
+      await crmApi.updatePipeline(pipeline.id, { name, autoMode, autoCreateDeals: autoCreate, lostAfterDays: lostDays, paymentProofConfig: proof, ...(isDefault ? { isDefault: true } : {}) });
       await crmApi.saveStages(pipeline.id, stages.map(({ key, ...s }) => { void key; return s; }));
     },
     onSuccess: () => {
@@ -77,6 +81,49 @@ export default function PipelineSettings({ pipeline, onClose }: { pipeline: Pipe
           <div className="space-y-2 text-sm text-gray-700">
             <label className="flex items-center gap-2"><input type="checkbox" checked={autoCreate} onChange={e => setAutoCreate(e.target.checked)} />Buat deal otomatis saat kontak baru chat pertama kali</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={isDefault} disabled={pipeline.isDefault} onChange={e => setIsDefault(e.target.checked)} />Pipeline default (dipakai otomasi chat masuk)</label>
+          </div>
+
+          <div className="rounded-lg border border-gray-200 p-3">
+            <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
+              <input type="checkbox" checked={proof.enabled} onChange={e => setProof({ ...proof, enabled: e.target.checked })} />
+              <ReceiptText className="h-4 w-4 text-primary" />Baca bukti pembayaran (AI)
+            </label>
+            <p className="mt-1 text-[11px] text-gray-500">
+              Saat pelanggan mengirim gambar bukti transfer, AI membaca nominalnya. Kalau sesuai harga di bawah, deal disarankan pindah ke tahap Menang
+              dan admin tinggal mengonfirmasi. Jika tidak sesuai, admin diberi tahu apa yang perlu dicek. AI tidak pernah menutup deal sendiri.
+            </p>
+            <fieldset disabled={!proof.enabled} className={`mt-3 space-y-3 ${proof.enabled ? '' : 'opacity-50'}`}>
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <p className="text-xs font-medium text-gray-600">Nominal yang sah</p>
+                  <button type="button" onClick={() => setProof({ ...proof, amounts: [...proof.amounts, { label: '', amount: 0 }] })} className="flex items-center gap-1 text-xs text-primary hover:underline"><Plus className="h-3.5 w-3.5" />Tambah</button>
+                </div>
+                {proof.amounts.length === 0 && <p className="text-[11px] text-amber-600">Isi minimal satu nominal, mis. Booking 99000 atau Kelas Online 2499000.</p>}
+                {proof.amounts.map((a, i) => (
+                  <div key={i} className="mb-1.5 flex items-center gap-2">
+                    <input value={a.label} placeholder="Nama (mis. Booking kursi)" onChange={e => setProof({ ...proof, amounts: proof.amounts.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} className={INPUT} />
+                    <span className="text-xs text-gray-500">Rp</span>
+                    <input type="number" min={0} value={a.amount || ''} placeholder="99000" onChange={e => setProof({ ...proof, amounts: proof.amounts.map((x, j) => (j === i ? { ...x, amount: Number(e.target.value) } : x)) })} className={`${INPUT} w-36`} />
+                    <button type="button" onClick={() => setProof({ ...proof, amounts: proof.amounts.filter((_, j) => j !== i) })} className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"><Trash2 className="h-3.5 w-3.5" /></button>
+                  </div>
+                ))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-medium text-gray-600">Toleransi selisih nominal (Rp)
+                  <input type="number" min={0} value={proof.tolerance} onChange={e => setProof({ ...proof, tolerance: Number(e.target.value) })} className={`${INPUT} mt-1`} />
+                </label>
+                <label className="text-xs font-medium text-gray-600">Bukti dianggap kedaluwarsa setelah (hari)
+                  <input type="number" min={1} max={60} value={proof.maxAgeDays} onChange={e => setProof({ ...proof, maxAgeDays: Number(e.target.value) })} className={`${INPUT} mt-1`} />
+                </label>
+              </div>
+              <label className="block text-xs font-medium text-gray-600">Penerima yang sah (pisahkan dengan koma, kosong = tidak dicek)
+                <input value={proof.receivers.join(', ')} placeholder="mis. Mendunia, BCA 1234567890" onChange={e => setProof({ ...proof, receivers: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} className={`${INPUT} mt-1`} />
+              </label>
+              <label className="block text-xs font-medium text-gray-600">Model pembaca gambar (kosong = model AI Agent)
+                <input value={proof.visionModel ?? ''} placeholder="mis. gpt-4.1-mini atau gemini-2.5-flash" onChange={e => setProof({ ...proof, visionModel: e.target.value.trim() || null })} className={`${INPUT} mt-1 font-mono`} />
+              </label>
+              <p className="text-[11px] text-gray-500">Provider harus OpenAI, Claude, atau Gemini. Groq dan model gpt-oss tidak bisa membaca gambar.</p>
+            </fieldset>
           </div>
 
           <div>

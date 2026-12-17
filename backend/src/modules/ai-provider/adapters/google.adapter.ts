@@ -22,7 +22,7 @@ export const googleAdapter: AiAdapter = {
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
         contents: conversation.map(m => ({
           role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.content }],
+          parts: [{ text: m.content }, ...(m.images ?? []).map(i => ({ inlineData: { mimeType: i.mimeType, data: i.data } }))],
         })),
         generationConfig: {
           temperature: params.temperature ?? 0.7,

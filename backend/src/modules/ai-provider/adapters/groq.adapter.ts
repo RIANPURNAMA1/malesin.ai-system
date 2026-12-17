@@ -35,6 +35,7 @@ export const groqAdapter: AiAdapter = {
   },
 
   async chat(apiKey: string, params: AiChatParams): Promise<AiChatResult> {
+    if (params.messages.some(m => m.images?.length)) throw new Error('Groq tidak mendukung gambar. Pakai OpenAI, Claude, atau Gemini.');
     const res = await axios.post(
       `${BASE}/chat/completions`,
       {

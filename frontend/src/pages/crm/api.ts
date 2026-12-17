@@ -7,8 +7,17 @@ export interface Stage {
   id: string; pipelineId: string; name: string; color: string; position: number; kind: StageKind;
   autoRule: string | null; aiHint: string | null;
 }
+export interface PaymentProofConfig {
+  enabled: boolean;
+  amounts: { label: string; amount: number }[];
+  tolerance: number;
+  maxAgeDays: number;
+  receivers: string[];
+  visionModel: string | null;
+}
 export interface Pipeline {
   id: string; name: string; isDefault: boolean; autoMode: AutoMode; autoCreateDeals: boolean; lostAfterDays: number;
+  paymentProofConfig?: PaymentProofConfig | null;
   stages: Stage[]; _count?: { deals: number };
 }
 export interface AiSuggestion { stageId: string; confidence: number; reason: string; evidence?: string; at: string }
@@ -33,7 +42,7 @@ const d = <T,>(p: Promise<{ data: { data: T } }>) => p.then(r => r.data.data);
 export const crmApi = {
   pipelines: () => d<Pipeline[]>(api.get('/crm/pipelines')),
   createPipeline: (name: string) => d<Pipeline>(api.post('/crm/pipelines', { name })),
-  updatePipeline: (id: string, body: Partial<Pick<Pipeline, 'name' | 'autoMode' | 'autoCreateDeals' | 'lostAfterDays' | 'isDefault'>>) =>
+  updatePipeline: (id: string, body: Partial<Pick<Pipeline, 'name' | 'autoMode' | 'autoCreateDeals' | 'lostAfterDays' | 'isDefault' | 'paymentProofConfig'>>) =>
     d<Pipeline>(api.put(`/crm/pipelines/${id}`, body)),
   saveStages: (id: string, stages: Partial<Stage>[]) => d<Pipeline>(api.put(`/crm/pipelines/${id}/stages`, { stages })),
   deletePipeline: (id: string) => api.delete(`/crm/pipelines/${id}`),
