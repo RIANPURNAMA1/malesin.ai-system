@@ -101,6 +101,8 @@ export interface Conversation {
   isRead: boolean;
   lastMessage?: string;
   lastMessageAt?: string;
+  /** AI | HUMAN | null (belum dibalas). */
+  handledBy?: 'AI' | 'HUMAN' | null;
   createdAt: string;
   contact: Contact;
   channel: Pick<Channel, 'id' | 'name' | 'type'>;

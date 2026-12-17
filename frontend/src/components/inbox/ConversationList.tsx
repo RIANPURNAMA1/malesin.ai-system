@@ -1,5 +1,5 @@
 import { formatDistanceToNow } from 'date-fns';
-import { Search, MessageCircle } from 'lucide-react';
+import { Search, MessageCircle, Bot, User, Clock, List } from 'lucide-react';
 import { Conversation, ConversationStatus } from '../../types';
 import { Avatar, Badge, Spinner } from '../ui/index';
 import { useInboxStore } from '../../store/inbox.store';
@@ -14,12 +14,20 @@ const statusTabs: { value: ConversationStatus | ''; label: string }[] = [
   { value: '', label: 'All' },
 ];
 
+const handlerTabs: { value: '' | 'AI' | 'HUMAN' | 'WAITING'; label: string; icon: typeof Bot }[] = [
+  { value: '', label: 'Semua', icon: List },
+  { value: 'AI', label: 'Dibalas AI', icon: Bot },
+  { value: 'HUMAN', label: 'Manusia', icon: User },
+  { value: 'WAITING', label: 'Belum dibalas', icon: Clock },
+];
+
 export default function ConversationList({ onSelect, selectedId }: Props) {
   const { conversations, filters, setFilters } = useInboxStore();
   const { isLoading } = useConversations({
     status: filters.status || undefined,
     search: filters.search || undefined,
     channelId: filters.channelId || undefined,
+    handledBy: filters.handledBy || undefined,
   });
 
   return (
@@ -43,6 +51,22 @@ export default function ConversationList({ onSelect, selectedId }: Props) {
         ))}
       </div>
 
+      <div className="flex gap-1.5 px-3 py-2 border-b border-gray-100 overflow-x-auto scrollbar-thin">
+        {handlerTabs.map(t => {
+          const active = filters.handledBy === t.value;
+          const Icon = t.icon;
+          return (
+            <button key={t.value || 'all'} onClick={() => setFilters({ handledBy: t.value })}
+              className={`flex items-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                active ? 'text-white border-transparent' : 'text-gray-600 bg-white border-gray-200 hover:bg-gray-50'
+              }`}
+              style={active ? { background: '#0E3F96' } : undefined}>
+              <Icon className="w-3 h-3" />{t.label}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="flex-1 overflow-y-auto scrollbar-thin">
         {isLoading ? (
           <div className="flex items-center justify-center h-32"><Spinner /></div>
@@ -64,6 +88,7 @@ export default function ConversationList({ onSelect, selectedId }: Props) {
 function ConversationItem({ conversation: c, isActive, onClick }: { conversation: Conversation; isActive: boolean; onClick: () => void }) {
   const unread = c._count?.messages || 0;
   const isTyping = useInboxStore((s) => s.typing[c.id]);
+  const aiReplying = useInboxStore((s) => s.aiReplying[c.id]);
   const displayPhone = ((c.contact as any).metadata?.whatsappId as string || c.contact.phone || '').replace(/@(c\.us|s\.whatsapp\.net|lid|g\.us|broadcast)$/, '');
   const hasName = /\p{L}/u.test(c.contact.name) && c.contact.name !== displayPhone;
 
@@ -93,11 +118,31 @@ function ConversationItem({ conversation: c, isActive, onClick }: { conversation
           </div>
         )}
         <div className="flex items-center justify-between">
-          <p className={`text-xs truncate ${isTyping ? 'text-primary font-medium' : 'text-gray-500'}`}>
-            {isTyping ? 'typing…' : (c.lastMessage || 'No messages yet')}
-          </p>
+          {aiReplying ? (
+            <p className="flex items-center gap-1.5 text-xs font-medium text-blue-600 truncate">
+              <Bot className="w-3.5 h-3.5 flex-shrink-0" />
+              <span>AI sedang membalas</span>
+              <span className="flex items-end gap-0.5 h-3" aria-hidden>
+                {[0, 1, 2].map(i => (
+                  <span key={i} className="w-1 h-1 rounded-full bg-blue-500 animate-bounce" style={{ animationDelay: `${i * 150}ms`, animationDuration: '0.9s' }} />
+                ))}
+              </span>
+            </p>
+          ) : (
+            <p className={`text-xs truncate ${isTyping ? 'text-primary font-medium' : 'text-gray-500'}`}>
+              {isTyping ? 'typing…' : (c.lastMessage || 'No messages yet')}
+            </p>
+          )}
           {unread > 0 && <span className="ml-1 flex-shrink-0 w-5 h-5 bg-primary text-white text-xs rounded-full flex items-center justify-center font-medium">{unread > 9 ? '9+' : unread}</span>}
         </div>
+        {c.handledBy && (
+          <span className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
+            c.handledBy === 'AI' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'
+          } ${aiReplying && c.handledBy === 'AI' ? 'animate-pulse' : ''}`}>
+            {c.handledBy === 'AI' ? <Bot className="w-3 h-3" /> : <User className="w-3 h-3" />}
+            {c.handledBy === 'AI' ? 'Dibalas AI' : 'Ditangani manusia'}
+          </span>
+        )}
         {c.labels.length > 0 && (
           <div className="flex gap-1 mt-1 flex-wrap">
             {c.labels.slice(0, 2).map(({ label }) => <Badge key={label.id} label={label.name} color={label.color} />)}

@@ -4,6 +4,7 @@ import { Conversation, PaginatedResponse, ApiResponse } from '../types';
 export interface ConversationFilters {
   status?: string; channelId?: string; search?: string;
   page?: number; limit?: number; labelId?: string; agentId?: string;
+  handledBy?: string;
 }
 
 export const conversationService = {

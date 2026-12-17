@@ -9,11 +9,13 @@ interface InboxState {
   activeConversationId: string | null;
   messages: Record<string, Message[]>;
   typing: Record<string, boolean>;
+  aiReplying: Record<string, boolean>;
   filters: {
     status: ConversationStatus | '';
     channelId: string;
     search: string;
     labelId: string;
+    handledBy: '' | 'AI' | 'HUMAN' | 'WAITING';
   };
   setConversations: (convs: Conversation[]) => void;
   upsertConversation: (conv: Conversation) => void;
@@ -23,6 +25,7 @@ interface InboxState {
   prependMessages: (conversationId: string, msgs: Message[]) => void;
   updateMessageStatus: (conversationId: string, messageId: string, status: MessageStatus) => void;
   setTyping: (conversationId: string, isTyping: boolean) => void;
+  setAiReplying: (conversationId: string, active: boolean) => void;
   setFilters: (filters: Partial<InboxState['filters']>) => void;
 }
 
@@ -33,6 +36,7 @@ interface InboxState {
  * "composing" sehingga timer terus diperpanjang.
  */
 const TYPING_TTL_MS = 10_000;
+const aiReplyingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 export const useInboxStore = create<InboxState>((set) => ({
@@ -40,7 +44,8 @@ export const useInboxStore = create<InboxState>((set) => ({
   activeConversationId: null,
   messages: {},
   typing: {},
-  filters: { status: 'OPEN', channelId: '', search: '', labelId: '' },
+  aiReplying: {},
+  filters: { status: 'OPEN', channelId: '', search: '', labelId: '', handledBy: '' },
 
   setConversations: (convs) => set((s) => ({
     conversations: convs.map((c) => (c.id === s.activeConversationId ? { ...c, _count: { ...c._count, messages: 0 } } : c)),
@@ -116,6 +121,19 @@ export const useInboxStore = create<InboxState>((set) => ({
       }, TYPING_TTL_MS));
     }
     set((s) => ({ typing: { ...s.typing, [conversationId]: isTyping } }));
+  },
+
+  setAiReplying: (conversationId, active) => {
+    clearTimeout(aiReplyingTimers.get(conversationId));
+    aiReplyingTimers.delete(conversationId);
+    if (active) {
+      // Pengaman bila event "selesai" terlewat (socket putus).
+      aiReplyingTimers.set(conversationId, setTimeout(() => {
+        aiReplyingTimers.delete(conversationId);
+        set((s) => ({ aiReplying: { ...s.aiReplying, [conversationId]: false } }));
+      }, 120_000));
+    }
+    set((s) => ({ aiReplying: { ...s.aiReplying, [conversationId]: active } }));
   },
 
   setFilters: (filters) => set((s) => ({ filters: { ...s.filters, ...filters } })),

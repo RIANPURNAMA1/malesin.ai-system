@@ -173,6 +173,13 @@ function notifyReplyFailed(input: AutoReplyInput, error: string) {
   }
 }
 
+/** Beri tahu dashboard bahwa AI sedang menyusun/mengirim balasan (indikator di daftar chat). */
+function emitAiReplying(input: AutoReplyInput, active: boolean) {
+  try {
+    getIO().to(`company:${input.companyId}`).emit('conversation:ai-replying', { conversationId: input.conversationId, active });
+  } catch { /* socket belum siap: indikator saja, abaikan */ }
+}
+
 const skipped = (reason: string): AutoReplyOutcome => ({
   replied: false,
   reason,
@@ -202,7 +209,12 @@ class AiAutoReplyService {
       await sleep(BURST_WINDOW_MS);
       const latest = latestInputs.get(conversationId);
       if (latest && latest.seq > mySeq) return skipped('superseded');
-      return this.handle(latest?.input ?? input);
+      const current = latest?.input ?? input;
+      try {
+        return await this.handle(current);
+      } finally {
+        emitAiReplying(current, false);
+      }
     };
 
     const previous = conversationQueues.get(conversationId) ?? Promise.resolve(skipped('idle'));
@@ -330,6 +342,7 @@ class AiAutoReplyService {
       startedAt,
     });
     pacer.begin();
+    emitAiReplying(input, true);
 
     const messageServiceInstance = new MessageService();
 

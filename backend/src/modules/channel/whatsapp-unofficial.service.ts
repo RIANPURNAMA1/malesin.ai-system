@@ -707,6 +707,8 @@ class WhatsAppUnofficialService {
 
       const isOutbound = !!msg.key?.fromMe;
       const rawJid = msg.key!.remoteJid!;
+      // Saluran WhatsApp (Channel/newsletter) bukan chat pelanggan: abaikan.
+      if (rawJid.endsWith('@newsletter')) return;
       const { phone, lid } = await resolveSenderJid(sock, msg);
 
       // Chat antar sesama nomor yang terhubung: kedua socket melihat ID pesan

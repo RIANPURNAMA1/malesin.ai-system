@@ -6,8 +6,10 @@ export class ConversationService {
   async findAll(companyId: string, query: {
     status?: string; channelId?: string; search?: string;
     page?: number; limit?: number; labelId?: string; agentId?: string;
+    /** AI | HUMAN | WAITING (belum dibalas siapa pun). */
+    handledBy?: string;
   }) {
-    const { status, channelId, search, page = 1, limit = 20, labelId, agentId } = query;
+    const { status, channelId, search, page = 1, limit = 20, labelId, agentId, handledBy } = query;
     const skip = (page - 1) * limit;
 
     // Kanal yang diatur "tidak tampil di Inbox" (metadata.hideFromInbox).
@@ -19,11 +21,28 @@ export class ConversationService {
       .filter(c => (c.metadata as { hideFromInbox?: boolean } | null)?.hideFromInbox === true)
       .map(c => c.id);
 
+    // Kontak dari Saluran WhatsApp (@newsletter) tidak ditampilkan di Inbox.
+    const newsletterContacts = await prisma.contact.findMany({
+      where: {
+        companyId,
+        OR: [
+          { phone: { contains: '@newsletter' } },
+          { metadata: { path: '$.whatsappId', string_contains: '@newsletter' } },
+          { metadata: { path: '$.remoteJid', string_contains: '@newsletter' } },
+        ],
+      },
+      select: { id: true },
+    });
+
     const where: Prisma.ConversationWhereInput = {
       companyId,
+      ...(newsletterContacts.length && { contactId: { notIn: newsletterContacts.map(c => c.id) } }),
       ...(hiddenChannelIds.length && { channelId: { notIn: hiddenChannelIds } }),
       ...(status && { status: status as any }),
       ...(channelId && !hiddenChannelIds.includes(channelId) && { channelId }),
+      ...(handledBy === 'AI' && { handledBy: 'AI' }),
+      ...(handledBy === 'HUMAN' && { handledBy: 'HUMAN' }),
+      ...(handledBy === 'WAITING' && { handledBy: null }),
       ...(labelId && { labels: { some: { labelId } } }),
       ...(agentId && { assignments: { some: { userId: agentId, unassignedAt: null } } }),
       ...(search && {
