@@ -23,6 +23,7 @@ model Company {
 
   users            User[]
   channels         Channel[]
+  musicTracks      MusicTrack[]
   contacts         Contact[]
   conversations    Conversation[]
   labels           Label[]
@@ -310,6 +311,12 @@ model Post {
   igContainerId String?
   igMediaId    String?
   permalink    String?
+  /// Post dijadwalkan/dipublikasi lewat Zernio: id post di Zernio.
+  zernioPostId String?
+  /// Opsi Instagram: { postType: 'feed'|'reel'|'story', shareToFeed, coverUrl, coverOffsetMs, collaborators[], firstComment, commentsEnabled, isAiGenerated, altTexts[] }
+  options      Json?
+  /// Alasan gagal (dari Zernio/Meta), ditampilkan di daftar jadwal.
+  errorMessage String?      @db.Text
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
@@ -319,7 +326,25 @@ model Post {
   @@index([companyId])
   @@index([status])
   @@index([scheduledAt])
+  @@index([zernioPostId])
   @@map("posts")
+}
+
+/// Musik milik company untuk dicampur ke video/Reel (file audio yang diunggah sendiri).
+model MusicTrack {
+  id          String   @id @default(uuid())
+  companyId   String
+  title       String
+  artist      String?
+  /// Path relatif terhadap folder uploads, mis. music/<companyId>/xxx.mp3
+  storagePath String
+  durationSec Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@map("music_tracks")
 }
 
 enum PostPlatform {

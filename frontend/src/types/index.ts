@@ -166,6 +166,26 @@ export interface AnalyticsOverview {
 export type PostPlatform = 'INSTAGRAM' | 'TIKTOK';
 export type PostStatus = 'DRAFT' | 'SCHEDULED' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED';
 
+export interface PostOptions {
+  postType: 'feed' | 'reel' | 'story';
+  shareToFeed: boolean;
+  coverUrl?: string;
+  coverOffsetMs?: number;
+  collaborators: string[];
+  firstComment: string;
+  commentsEnabled: boolean;
+  isAiGenerated: boolean;
+  altTexts: string[];
+}
+
+export interface MusicTrack {
+  id: string;
+  title: string;
+  artist: string | null;
+  durationSec: number;
+  url: string;
+}
+
 export interface Post {
   id: string;
   companyId: string;
@@ -179,6 +199,9 @@ export interface Post {
   igContainerId?: string;
   igMediaId?: string;
   permalink?: string;
+  zernioPostId?: string;
+  errorMessage?: string;
+  options?: PostOptions;
   createdAt: string;
 }
 

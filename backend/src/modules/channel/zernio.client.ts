@@ -128,6 +128,56 @@ export async function disconnectAccount(accountId: string): Promise<void> {
   }
 }
 
+export interface ZernioMediaItem { type: 'image' | 'video'; url: string; altText?: string }
+
+export interface ZernioPostLeg {
+  status?: string;
+  platformPostUrl?: string | null;
+  errorMessage?: string | null;
+}
+
+export interface ZernioPost {
+  id: string;
+  status: string;
+  platforms?: ZernioPostLeg[];
+}
+
+/**
+ * Buat post Instagram di Zernio. `scheduledFor` (ISO) = dijadwalkan; `publishNow` = langsung.
+ * Feed/Reel/carousel ditentukan dari media: 1 gambar = feed, 1 video = Reel, beberapa = carousel.
+ */
+export async function createPost(
+  accountId: string,
+  opts: { content?: string; media: ZernioMediaItem[]; platformOptions?: Record<string, unknown>; scheduledFor?: string; publishNow?: boolean; idempotencyKey: string },
+): Promise<ZernioPost> {
+  const res = await http(V2_BASE).post(
+    '/posts',
+    {
+      content: opts.content ?? '',
+      mediaItems: opts.media,
+      platforms: [{ platform: 'instagram', accountId, ...(opts.platformOptions ? { platformOptions: opts.platformOptions } : {}) }],
+      ...(opts.publishNow ? { publishNow: true } : { scheduledFor: opts.scheduledFor }),
+    },
+    { headers: { 'Idempotency-Key': opts.idempotencyKey } },
+  );
+  return res.data;
+}
+
+export async function getPost(postId: string): Promise<ZernioPost> {
+  const res = await http(V2_BASE).get(`/posts/${encodeURIComponent(postId)}`);
+  return res.data;
+}
+
+/** Hapus post di Zernio (selain yang sudah published). 404 = sudah tidak ada. */
+export async function deletePost(postId: string): Promise<void> {
+  try {
+    await http(V2_BASE).delete(`/posts/${encodeURIComponent(postId)}`, { headers: { 'Idempotency-Key': `del-${postId}` } });
+  } catch (err: any) {
+    if (err?.response?.status === 404) return;
+    throw err;
+  }
+}
+
 export async function getAccount(accountId: string): Promise<{ id: string; platform: string; profileId: string; [k: string]: unknown }> {
   const res = await http(V2_BASE).get(`/accounts/${encodeURIComponent(accountId)}`);
   return res.data;

@@ -60,6 +60,8 @@ export async function checkScheduledPosts() {
     where: {
       status: 'SCHEDULED',
       scheduledAt: { lte: now },
+      // Post via Zernio dipublikasikan oleh Zernio sendiri (lihat zernio-publish.service).
+      zernioPostId: null,
     },
   });
 

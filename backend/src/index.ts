@@ -14,6 +14,7 @@ import { TikTokAuthController } from './modules/social-auth/tiktok-auth.controll
 import { errorHandler, notFound } from './middlewares/error.middleware';
 import { initSocket } from './sockets/socket.server';
 import { startScheduleChecker } from './queues/schedule.queue';
+import { startZernioPostSync } from './modules/publish/zernio-publish.service';
 import { startBroadcastEngine } from './modules/broadcast/broadcast.engine';
 import { startPipelineAutomation } from './modules/crm/pipeline.automation';
 import { aiFollowUpEngine } from './modules/ai-agent/ai-followup.engine';
@@ -81,6 +82,7 @@ const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
   logger.info(`Server running on port ${PORT} in ${process.env.NODE_ENV || 'development'} mode`);
   startScheduleChecker();
+  startZernioPostSync();
   startBroadcastEngine();
   startPipelineAutomation();
   aiFollowUpEngine.start();

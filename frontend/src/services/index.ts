@@ -1,5 +1,5 @@
 import api from './api';
-import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig, AiStyleConfig, AiScheduleConfig, AiTokenSaverConfig, AiTokenSaverStats } from '../types';
+import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig, AiStyleConfig, AiScheduleConfig, AiTokenSaverConfig, AiTokenSaverStats, MusicTrack } from '../types';
 
 export const messageService = {
   list: (conversationId: string, page = 1, limit = 50) =>
@@ -65,7 +65,31 @@ export const postService = {
   update: (id: string, payload: Partial<Post>) =>
     api.put<ApiResponse<Post>>(`/posts/${id}`, payload).then(r => r.data.data),
   delete: (id: string) => api.delete(`/posts/${id}`),
+  /** Unggah gambar (JPG/PNG) atau video (MP4/MOV) → URL publik untuk Instagram. */
+  uploadMedia: (files: File[]) => {
+    const fd = new FormData();
+    files.forEach(f => fd.append('files', f));
+    return api.post<ApiResponse<{ url: string; type: 'image' | 'video'; size: number }[]>>('/posts/media', fd).then(r => r.data.data);
+  },
   publishNow: (id: string) => api.post<ApiResponse<{ id: string; permalink: string }>>(`/posts/${id}/publish`).then(r => r.data.data),
+  /** Pasang/campur musik ke video → video baru. Proses ffmpeg, bisa beberapa detik. */
+  mixMusic: (payload: { videoUrl: string; trackId: string; startSec: number; musicVolume: number; keepOriginal: boolean; originalVolume: number }) =>
+    api.post<ApiResponse<{ url: string; type: 'video' }>>('/posts/media/mix', payload, { timeout: 5 * 60_000 }).then(r => r.data.data),
+  /** Gabungkan foto + musik menjadi video 9:16 untuk Reel. */
+  reelFromPhotos: (payload: { imageUrls: string[]; secondsPerSlide: number; trackId?: string; startSec?: number; musicVolume?: number }) =>
+    api.post<ApiResponse<{ url: string; type: 'video' }>>('/posts/media/reel', payload, { timeout: 5 * 60_000 }).then(r => r.data.data),
+};
+
+export const musicService = {
+  list: () => api.get<ApiResponse<MusicTrack[]>>('/posts/music').then(r => r.data.data),
+  upload: (file: File, meta: { title?: string; artist?: string } = {}) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (meta.title) fd.append('title', meta.title);
+    if (meta.artist) fd.append('artist', meta.artist);
+    return api.post<ApiResponse<MusicTrack>>('/posts/music', fd).then(r => r.data.data);
+  },
+  delete: (id: string) => api.delete(`/posts/music/${id}`),
 };
 
 export const whatsappUnofficialService = {
