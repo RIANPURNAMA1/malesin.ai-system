@@ -34,7 +34,7 @@ export default function WhatsAppConnectModal({ onClose }: Props) {
   });
 
   const oneClick = useMutation({
-    mutationFn: () => channelService.zernioConnect(),
+    mutationFn: (mode: 'api' | 'business_app') => channelService.zernioConnect(mode),
     onSuccess: ({ authUrl }) => { window.location.href = authUrl; },
     onError: (err: any) =>
       toast.error(err?.response?.data?.message || 'Gagal membuka halaman koneksi WhatsApp'),
@@ -81,15 +81,27 @@ export default function WhatsAppConnectModal({ onClose }: Props) {
         <div className="px-6 pt-5">
           <button
             type="button"
-            onClick={() => oneClick.mutate()}
+            onClick={() => oneClick.mutate('api')}
             disabled={oneClick.isPending}
             className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5b] text-white font-medium py-3 text-sm transition-colors disabled:opacity-60"
           >
-            {oneClick.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+            {oneClick.isPending && oneClick.variables === 'api' && <Loader2 className="w-4 h-4 animate-spin" />}
             Hubungkan 1 klik dengan akun Meta (disarankan)
           </button>
           <p className="text-xs text-gray-400 mt-2">
-            Login Facebook, pilih WhatsApp Business Account & nomor. Tanpa perlu membuat Meta App sendiri.
+            Untuk nomor baru / nomor yang tidak dipakai di aplikasi WhatsApp. Login Facebook, pilih WhatsApp Business Account & nomor.
+          </p>
+          <button
+            type="button"
+            onClick={() => oneClick.mutate('business_app')}
+            disabled={oneClick.isPending}
+            className="mt-3 w-full flex items-center justify-center gap-2 rounded-xl border border-[#25D366] text-[#128C4A] hover:bg-[#25D366]/5 font-medium py-3 text-sm transition-colors disabled:opacity-60"
+          >
+            {oneClick.isPending && oneClick.variables === 'business_app' && <Loader2 className="w-4 h-4 animate-spin" />}
+            Hubungkan WhatsApp Business App (tetap dipakai di HP)
+          </button>
+          <p className="text-xs text-gray-400 mt-2">
+            Nomor tetap aktif di aplikasi WhatsApp Business (versi 2.24.17+). Nanti scan QR dari HP lewat Perangkat tertaut. Grup & panggilan tidak tersedia di Malesin.
           </p>
           <button
             type="button"

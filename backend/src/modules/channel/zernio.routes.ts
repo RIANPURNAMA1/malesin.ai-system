@@ -20,7 +20,8 @@ router.post('/connect', async (req: AuthRequest, res: Response, next: NextFuncti
     const profileId = await ensureProfile(req.user!.companyId);
     const frontend = (process.env.FRONTEND_URL || '').replace(/\/+$/, '');
     if (!frontend) throw createError('FRONTEND_URL belum diset di server', 500);
-    const authUrl = await createConnectUrl(profileId, `${frontend}/channels?zernio=whatsapp`, process.env.ZERNIO_BRAND_NAME || 'Malesin AI');
+    const onboarding = req.body?.mode === 'business_app' ? 'business_app' : 'api';
+    const authUrl = await createConnectUrl(profileId, `${frontend}/channels?zernio=whatsapp`, process.env.ZERNIO_BRAND_NAME || 'Malesin AI', onboarding);
     success(res, { authUrl });
   } catch (err) { next(err); }
 });

@@ -74,9 +74,15 @@ export async function ensureProfile(companyId: string): Promise<string> {
 }
 
 /** URL halaman connect WhatsApp (hosted Embedded Signup di zernio.com). */
-export async function createConnectUrl(profileId: string, redirectUrl: string, brandName?: string): Promise<string> {
+export type ZernioOnboarding = 'api' | 'business_app';
+
+/**
+ * `api`: nomor khusus Cloud API (tidak boleh aktif di aplikasi WhatsApp).
+ * `business_app`: coexistence, nomor tetap dipakai di aplikasi WhatsApp Business (scan QR).
+ */
+export async function createConnectUrl(profileId: string, redirectUrl: string, brandName?: string, onboarding: ZernioOnboarding = 'api'): Promise<string> {
   const res = await http(V1_BASE).get('/connect/whatsapp', {
-    params: { profileId, redirect_url: redirectUrl, onboarding: 'api', signup: 'hosted', ...(brandName ? { brandName } : {}) },
+    params: { profileId, redirect_url: redirectUrl, onboarding, signup: 'hosted', ...(brandName ? { brandName } : {}) },
   });
   if (!res.data?.authUrl) throw createError('Zernio tidak mengembalikan authUrl', 502);
   return res.data.authUrl;

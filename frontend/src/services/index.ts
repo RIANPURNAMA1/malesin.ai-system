@@ -18,8 +18,9 @@ export const channelService = {
     api.put<ApiResponse<Channel>>(`/channels/${id}`, payload).then(r => r.data.data),
   delete: (id: string) => api.delete(`/channels/${id}`),
   /** WhatsApp resmi lewat Zernio: dapatkan link Embedded Signup. */
-  zernioConnect: () =>
-    api.post<ApiResponse<{ authUrl: string }>>('/channels/zernio/connect').then(r => r.data.data),
+  /** mode 'api' = nomor khusus API; 'business_app' = tetap dipakai di aplikasi WhatsApp Business (coexistence). */
+  zernioConnect: (mode: 'api' | 'business_app' = 'api') =>
+    api.post<ApiResponse<{ authUrl: string }>>('/channels/zernio/connect', { mode }).then(r => r.data.data),
   zernioSandbox: (phone: string) =>
     api.post<ApiResponse<{ sandboxNumber: string }>>('/channels/zernio/sandbox', { phone }).then(r => r.data),
   zernioComplete: (payload: { accountId: string; username?: string }) =>
