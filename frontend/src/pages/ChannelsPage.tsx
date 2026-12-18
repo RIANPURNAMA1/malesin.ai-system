@@ -17,6 +17,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import TikTokConnectModal from '../components/TikTokConnectModal';
 import InstagramConnectModal from '../components/InstagramConnectModal';
 import CommentToDmModal from '../components/CommentToDmModal';
+import MigrateChannelModal from '../components/MigrateChannelModal';
 import TikTokIcon from '../components/TikTokIcon';
 
 /* ------------------------------------------------------------------ */
@@ -181,6 +182,7 @@ export default function ChannelsPage() {
   const [showTikTokModal, setShowTikTokModal] = useState(false);
   const [showInstagramModal, setShowInstagramModal] = useState(false);
   const [commentDmChannel, setCommentDmChannel] = useState<Channel | null>(null);
+  const [migrateChannel, setMigrateChannel] = useState<Channel | null>(null);
   const [deviceStatus, setDeviceStatus] = useState<Record<string, string>>({});
   const [settingsChannel, setSettingsChannel] = useState<Channel | null>(null);
   const [reconnectChannel, setReconnectChannel] = useState<{ id: string; name: string } | null>(null);
@@ -419,6 +421,13 @@ export default function ChannelsPage() {
                         {ch.type === 'WHATSAPP_UNOFFICIAL' ? (
                           <>
                             <button
+                              onClick={() => setMigrateChannel(ch)}
+                              className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 transition hover:bg-gray-50"
+                              title="Pindahkan chat, kontak, dan riwayat ke WhatsApp Business"
+                            >
+                              Pindahkan data
+                            </button>
+                            <button
                               onClick={() => setReconnectChannel({ id: ch.id, name: ch.name })}
                               className={ICON_BTN}
                               title="Hubungkan ulang"
@@ -513,6 +522,13 @@ export default function ChannelsPage() {
       {showWhatsAppModal && <WhatsAppConnectModal onClose={() => setShowWhatsAppModal(false)} />}
       {showInstagramModal && <InstagramConnectModal onClose={() => setShowInstagramModal(false)} />}
       {commentDmChannel && <CommentToDmModal channel={commentDmChannel} onClose={() => setCommentDmChannel(null)} />}
+      {migrateChannel && (
+        <MigrateChannelModal
+          source={migrateChannel}
+          targets={channelList.filter(c => c.type === 'WHATSAPP' && c.id !== migrateChannel.id)}
+          onClose={() => setMigrateChannel(null)}
+        />
+      )}
       {showWhatsAppUnofficialModal && <WhatsAppUnofficialConnectModal onClose={() => setShowWhatsAppUnofficialModal(false)} />}
       <ConfirmDialog
         open={!!deleteChannel}
