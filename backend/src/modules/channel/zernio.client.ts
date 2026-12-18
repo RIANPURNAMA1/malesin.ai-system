@@ -55,13 +55,26 @@ export async function ensureProfile(companyId: string): Promise<string> {
   const company = await prisma.company.findUnique({ where: { id: companyId }, select: { name: true, settings: true } });
   if (!company) throw createError('Company not found', 404);
   const settings = (company.settings ?? {}) as Record<string, any>;
-  if (settings.zernio?.profileId) return settings.zernio.profileId;
-
   const api = http(V2_BASE);
+
+  // profileId tersimpan hanya berlaku untuk API key (akun Zernio) yang membuatnya.
+  // Kalau API key diganti ke akun Zernio lain, profile lama tidak ada lagi: buat/cari ulang.
+  const stored: string | undefined = settings.zernio?.profileId;
+  if (stored) {
+    const ok = await api.get(`/profiles/${encodeURIComponent(stored)}`).then(() => true).catch(err => {
+      const status = err?.response?.status;
+      if (status === 404 || status === 403) return false;
+      throw err;
+    });
+    if (ok) return stored;
+  }
+
   const found = await api.get('/profiles', { params: { externalId: companyId, limit: 1 } });
   let profileId: string | undefined = found.data?.data?.[0]?.id;
   if (!profileId) {
-    const created = await api.post('/profiles', { name: company.name, externalId: companyId }, { headers: { 'Idempotency-Key': `profile-${companyId}` } });
+    // Kunci idempotency memuat 8 karakter terakhir API key, supaya ganti akun Zernio tidak memakai ulang jawaban lama.
+    const keyTag = apiKey().slice(-8);
+    const created = await api.post('/profiles', { name: company.name, externalId: companyId }, { headers: { 'Idempotency-Key': `profile-${companyId}-${keyTag}` } });
     profileId = created.data.id;
   }
   if (!profileId) throw createError('Gagal membuat profile Zernio', 502);
