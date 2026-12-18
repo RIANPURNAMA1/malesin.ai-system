@@ -90,13 +90,31 @@ export async function getAccount(accountId: string): Promise<{ id: string; platf
 /** Bentuk balasan disamakan dengan Meta Graph (`messages[0].id`) supaya pemanggil lama tetap jalan. */
 const metaShape = (wamid?: string) => ({ messages: wamid ? [{ id: wamid }] : [] });
 
+/**
+ * Kirim pesan. Kalau percakapan Zernio sudah diketahui (dari webhook masuk),
+ * balas lewat `conversationId`; selain itu buka lewat `accountId + to`.
+ */
 export async function sendMessage(
   accountId: string,
   to: string,
   body: { message?: string; attachmentUrl?: string; attachmentType?: 'image' | 'video' | 'audio' | 'file' },
+  conversationId?: string,
 ) {
-  const res = await http(V2_BASE).post('/messages', { accountId, to: digits(to), ...body }, { headers: { 'Idempotency-Key': idem() } });
+  const target = conversationId ? { conversationId } : { accountId, to: digits(to) };
+  const res = await http(V2_BASE).post('/messages', { ...target, ...body }, { headers: { 'Idempotency-Key': idem() } });
   return metaShape(res.data?.messageId);
+}
+
+/** Nomor sandbox bersama Zernio (khusus pengujian). */
+export async function getSandbox(): Promise<{ accountId: string; phoneNumber: string; template: { name: string; language: string } } | null> {
+  const res = await http(V1_BASE).get('/phone-numbers');
+  return res.data?.sandbox ?? null;
+}
+
+/** Daftarkan HP penguji ke sandbox; Zernio mengirim template `sandbox_start` yang harus dibalas. */
+export async function startSandboxSession(phone: string) {
+  const res = await http(V2_BASE).post('/channels/whatsapp/sandbox/sessions', { phone: `+${digits(phone)}` }, { headers: { 'Idempotency-Key': idem() } });
+  return res.data;
 }
 
 /** Kirim template (membuka percakapan / di luar jendela 24 jam). */

@@ -20,6 +20,8 @@ export const channelService = {
   /** WhatsApp resmi lewat Zernio: dapatkan link Embedded Signup. */
   zernioConnect: () =>
     api.post<ApiResponse<{ authUrl: string }>>('/channels/zernio/connect').then(r => r.data.data),
+  zernioSandbox: (phone: string) =>
+    api.post<ApiResponse<{ sandboxNumber: string }>>('/channels/zernio/sandbox', { phone }).then(r => r.data),
   zernioComplete: (payload: { accountId: string; username?: string }) =>
     api.post<ApiResponse<Channel>>('/channels/zernio/complete', payload).then(r => r.data.data),
 };

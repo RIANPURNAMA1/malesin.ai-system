@@ -36,6 +36,7 @@ interface ZernioEvent {
   account?: { accountId?: string; id?: string };
   message?: {
     platform?: string;
+    conversationId?: string;
     platformMessageId?: string;
     direction?: string;
     text?: string | null;
@@ -114,4 +115,20 @@ async function handleInbound(channelId: string, companyId: string, msg: NonNulla
   }
 
   await processIncomingMessage(channelId, companyId, waMsg, { mediaUrl, senderName: msg.sender?.name });
+
+  // Simpan conversationId Zernio supaya balasan dikirim ke percakapan yang sama.
+  if (msg.conversationId) {
+    const saved = await prisma.message.findUnique({
+      where: { wamid: msg.platformMessageId },
+      select: { conversation: { select: { id: true, metadata: true } } },
+    });
+    const conv = saved?.conversation;
+    const meta = (conv?.metadata ?? {}) as Record<string, unknown>;
+    if (conv && meta.zernioConversationId !== msg.conversationId) {
+      await prisma.conversation.update({
+        where: { id: conv.id },
+        data: { metadata: { ...meta, zernioConversationId: msg.conversationId } },
+      });
+    }
+  }
 }

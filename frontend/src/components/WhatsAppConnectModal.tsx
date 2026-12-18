@@ -40,6 +40,21 @@ export default function WhatsAppConnectModal({ onClose }: Props) {
       toast.error(err?.response?.data?.message || 'Gagal membuka halaman koneksi WhatsApp'),
   });
 
+  // Khusus pengujian: nomor sandbox bersama Zernio (aktif kalau ZERNIO_ALLOW_SANDBOX=true di server).
+  const sandbox = useMutation({
+    mutationFn: (phone: string) => channelService.zernioSandbox(phone),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['channels'] });
+      toast.success(`Cek WhatsApp di HP kamu dan balas pesan dari ${r.data.sandboxNumber} untuk mengaktifkan`, { duration: 8000 });
+      onClose();
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal memulai sandbox'),
+  });
+  const startSandbox = () => {
+    const phone = window.prompt('Nomor WhatsApp penguji (format 62xxx):');
+    if (phone?.trim()) sandbox.mutate(phone.trim());
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.wabaId || !form.phoneNumberId || !form.accessToken) {
@@ -76,6 +91,14 @@ export default function WhatsAppConnectModal({ onClose }: Props) {
           <p className="text-xs text-gray-400 mt-2">
             Login Facebook, pilih WhatsApp Business Account & nomor. Tanpa perlu membuat Meta App sendiri.
           </p>
+          <button
+            type="button"
+            onClick={startSandbox}
+            disabled={sandbox.isPending}
+            className="mt-2 text-xs text-gray-500 underline hover:text-gray-700 disabled:opacity-60"
+          >
+            Tes dulu pakai nomor sandbox Zernio
+          </button>
           <div className="flex items-center gap-3 mt-5 text-xs text-gray-400">
             <div className="flex-1 h-px bg-gray-100" /> atau isi manual (Advanced) <div className="flex-1 h-px bg-gray-100" />
           </div>

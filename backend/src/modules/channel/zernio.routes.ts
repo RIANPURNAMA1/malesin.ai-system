@@ -4,7 +4,7 @@ import { authenticate, authorize } from '../../middlewares/auth.middleware';
 import { createError } from '../../middlewares/error.middleware';
 import { success } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
-import { ensureProfile, createConnectUrl, getAccount, ZERNIO_PROVIDER } from './zernio.client';
+import { ensureProfile, createConnectUrl, getAccount, getSandbox, startSandboxSession, ZERNIO_PROVIDER } from './zernio.client';
 
 /**
  * Hubungkan WhatsApp resmi lewat Zernio (hosted Embedded Signup).
@@ -53,6 +53,36 @@ router.post('/complete', async (req: AuthRequest, res: Response, next: NextFunct
       },
     });
     success(res, channel, 'WhatsApp berhasil terhubung', 201);
+  } catch (err) { next(err); }
+});
+
+/**
+ * Khusus pengujian (ZERNIO_ALLOW_SANDBOX=true): pakai nomor sandbox bersama Zernio
+ * dan daftarkan HP penguji. Penguji harus membalas pesan `sandbox_start` dulu.
+ */
+router.post('/sandbox', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    if (process.env.ZERNIO_ALLOW_SANDBOX !== 'true') throw createError('Sandbox Zernio tidak diaktifkan di server', 403);
+    const companyId = req.user!.companyId;
+    const phone = String(req.body?.phone || '').replace(/\D/g, '');
+    if (phone.length < 8) throw createError('Nomor HP penguji wajib diisi (format 62xxx)', 400);
+
+    const sandbox = await getSandbox();
+    if (!sandbox?.accountId) throw createError('Sandbox Zernio tidak tersedia', 502);
+    const session = await startSandboxSession(phone);
+
+    let channel = await prisma.channel.findFirst({
+      where: { companyId, type: 'WHATSAPP', metadata: { path: '$.zernioAccountId', equals: sandbox.accountId } },
+    });
+    channel ??= await prisma.channel.create({
+      data: {
+        companyId,
+        type: 'WHATSAPP',
+        name: 'WhatsApp Sandbox (tes)',
+        metadata: { provider: ZERNIO_PROVIDER, zernioAccountId: sandbox.accountId, phone: sandbox.phoneNumber, sandbox: true },
+      },
+    });
+    success(res, { channel, session, sandboxNumber: sandbox.phoneNumber }, 'Balas pesan dari nomor sandbox di WhatsApp untuk mengaktifkan', 201);
   } catch (err) { next(err); }
 });
 

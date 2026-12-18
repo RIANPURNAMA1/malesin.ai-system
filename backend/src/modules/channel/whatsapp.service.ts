@@ -24,6 +24,16 @@ export class WhatsAppService {
     return zernio.zernioMeta(channel.metadata)?.zernioAccountId ?? null;
   }
 
+  /** conversationId Zernio yang tersimpan dari webhook masuk (lihat zernio.handler). */
+  private async zernioConversation(channelId: string, to: string): Promise<string | undefined> {
+    const conv = await prisma.conversation.findFirst({
+      where: { channelId, contact: { phone: to } },
+      orderBy: { updatedAt: 'desc' },
+      select: { metadata: true },
+    });
+    return (conv?.metadata as { zernioConversationId?: string } | null)?.zernioConversationId;
+  }
+
   private async getClient(channelId: string) {
     const channel = await this.loadChannel(channelId);
     if (!channel.accessToken) throw new Error('Channel token not configured');
@@ -43,19 +53,19 @@ export class WhatsAppService {
 
   async sendTextMessage(channelId: string, to: string, text: string) {
     const accountId = await this.zernioAccount(channelId);
-    if (accountId) return zernio.sendMessage(accountId, to, { message: text });
+    if (accountId) return zernio.sendMessage(accountId, to, { message: text }, await this.zernioConversation(channelId, to));
     return this.postMeta(channelId, { to, type: 'text', text: { body: text, preview_url: false } });
   }
 
   async sendImageMessage(channelId: string, to: string, imageUrl: string, caption?: string) {
     const accountId = await this.zernioAccount(channelId);
-    if (accountId) return zernio.sendMessage(accountId, to, { message: caption, attachmentUrl: imageUrl, attachmentType: 'image' });
+    if (accountId) return zernio.sendMessage(accountId, to, { message: caption, attachmentUrl: imageUrl, attachmentType: 'image' }, await this.zernioConversation(channelId, to));
     return this.postMeta(channelId, { to, type: 'image', image: { link: imageUrl, caption } });
   }
 
   async sendDocumentMessage(channelId: string, to: string, documentUrl: string, filename: string, caption?: string) {
     const accountId = await this.zernioAccount(channelId);
-    if (accountId) return zernio.sendMessage(accountId, to, { message: caption, attachmentUrl: documentUrl, attachmentType: 'file' });
+    if (accountId) return zernio.sendMessage(accountId, to, { message: caption, attachmentUrl: documentUrl, attachmentType: 'file' }, await this.zernioConversation(channelId, to));
     return this.postMeta(channelId, { to, type: 'document', document: { link: documentUrl, filename, caption } });
   }
 
