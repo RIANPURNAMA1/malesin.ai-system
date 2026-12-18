@@ -184,7 +184,7 @@ export default function ChannelsPage() {
   const [deviceStatus, setDeviceStatus] = useState<Record<string, string>>({});
   const [settingsChannel, setSettingsChannel] = useState<Channel | null>(null);
   const [reconnectChannel, setReconnectChannel] = useState<{ id: string; name: string } | null>(null);
-  const [deleteChannel, setDeleteChannel] = useState<{ id: string; name: string } | null>(null);
+  const [deleteChannel, setDeleteChannel] = useState<{ id: string; name: string; type?: string; zernio?: boolean; coexistence?: boolean } | null>(null);
 
   const { data: channels, isLoading } = useQuery({ queryKey: ['channels'], queryFn: channelService.list });
   const { data: agentsData } = useQuery({ queryKey: ['ai-agents'], queryFn: aiAgentService.list });
@@ -255,7 +255,7 @@ export default function ChannelsPage() {
       // Chat & kontak ikut terhapus: segarkan semua daftar yang menampilkannya.
       ['channels', 'conversations', 'contacts', 'conv-manage', 'conv-stats'].forEach(key => qc.invalidateQueries({ queryKey: [key] }));
       setDeleteChannel(null);
-      toast.success('Perangkat beserta chat & kontaknya dihapus');
+      toast.success(deleteChannel?.type && deleteChannel.type !== 'WHATSAPP_UNOFFICIAL' ? 'Kanal beserta chat & kontaknya dihapus' : 'Perangkat beserta chat & kontaknya dihapus');
     },
     onError: (e: { response?: { data?: { message?: string } } }) => toast.error(e.response?.data?.message || 'Gagal menghapus perangkat'),
   });
@@ -460,7 +460,12 @@ export default function ChannelsPage() {
                               </button>
                             )}
                             <button
-                              onClick={() => deleteMutation.mutate(ch.id)}
+                              onClick={() => setDeleteChannel({
+                                id: ch.id,
+                                name: ch.name,
+                                type: ch.type,
+                                zernio: ch.metadata?.provider === 'ZERNIO' && !ch.metadata?.sandbox,
+                              })}
                               className={`${ICON_BTN} hover:text-danger`}
                               title="Putuskan"
                             >
@@ -511,14 +516,24 @@ export default function ChannelsPage() {
       {showWhatsAppUnofficialModal && <WhatsAppUnofficialConnectModal onClose={() => setShowWhatsAppUnofficialModal(false)} />}
       <ConfirmDialog
         open={!!deleteChannel}
-        title={`Hapus perangkat "${deleteChannel?.name ?? ''}"?`}
+        title={deleteChannel?.type && deleteChannel.type !== 'WHATSAPP_UNOFFICIAL'
+          ? `Hapus kanal "${deleteChannel?.name ?? ''}"?`
+          : `Hapus perangkat "${deleteChannel?.name ?? ''}"?`}
         description="Data berikut akan dihapus permanen dan tidak bisa dikembalikan:"
-        items={[
-          'Semua chat & pesan dari perangkat ini',
-          'Kontak yang hanya chat lewat perangkat ini, beserta deal di Pipeline',
-          'Sesi login WhatsApp di perangkat ini',
-        ]}
-        note="Kontak yang juga pernah chat lewat kanal lain tetap disimpan."
+        items={deleteChannel?.type && deleteChannel.type !== 'WHATSAPP_UNOFFICIAL'
+          ? [
+              'Semua chat & pesan dari kanal ini',
+              'Kontak yang hanya chat lewat kanal ini, beserta deal di Pipeline',
+              ...(deleteChannel.zernio ? ['Koneksi akun ini di Zernio (diputus otomatis, tidak dihitung tagihan lagi)'] : []),
+            ]
+          : [
+              'Semua chat & pesan dari perangkat ini',
+              'Kontak yang hanya chat lewat perangkat ini, beserta deal di Pipeline',
+              'Sesi login WhatsApp di perangkat ini',
+            ]}
+        note={deleteChannel?.zernio
+          ? 'Kontak yang juga chat lewat kanal lain tetap disimpan. Untuk nomor WhatsApp Business App (tetap di HP), putuskan juga dari HP: WhatsApp Business → Setelan → Akun → Business Platform → Disconnect.'
+          : 'Kontak yang juga pernah chat lewat kanal lain tetap disimpan.'}
         confirmText={deleteChannel?.name}
         confirmLabel="Hapus permanen"
         loading={deleteMutation.isPending}

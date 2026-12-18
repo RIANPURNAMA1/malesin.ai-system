@@ -76,12 +76,34 @@ export class ChannelService {
     });
   }
 
+  /**
+   * Kanal via Zernio: putuskan juga akunnya di Zernio supaya tidak dihitung tagihan.
+   * Dilewati untuk sandbox (nomor bersama) dan kalau akun yang sama masih dipakai kanal lain.
+   * Gagal → kanal tidak dihapus, supaya akun tidak tertinggal tanpa terlihat.
+   */
+  private async disconnectZernio(channelId: string, metadata: unknown) {
+    const { zernioMeta, disconnectAccount } = await import('./zernio.client');
+    const z = zernioMeta(metadata);
+    if (!z?.zernioAccountId || (metadata as { sandbox?: boolean })?.sandbox) return;
+    const others = await prisma.channel.count({
+      where: { id: { not: channelId }, metadata: { path: '$.zernioAccountId', equals: z.zernioAccountId } },
+    });
+    if (others) return;
+    try {
+      await disconnectAccount(z.zernioAccountId);
+    } catch (err: any) {
+      const detail = err?.response?.data?.message || err?.response?.data?.error || err?.message || 'unknown';
+      throw createError(`Gagal memutus akun di Zernio: ${detail}. Kanal belum dihapus, coba lagi.`, 502);
+    }
+  }
+
   async delete(companyId: string, channelId: string) {
     const channel = await this.findById(companyId, channelId);
     if (channel.type === 'WHATSAPP_UNOFFICIAL') {
       const { whatsAppUnofficialService } = await import('./whatsapp-unofficial.service');
       await whatsAppUnofficialService.removeSession(channelId);
     }
+    await this.disconnectZernio(channel.id, channel.metadata);
     // Kontak dipakai bersama antar kanal (unik per nomor). Yang dihapus hanya kontak
     // yang SELURUH percakapannya ada di kanal ini; kontak yang juga chat lewat kanal
     // lain tetap disimpan agar riwayat di kanal lain tidak rusak.

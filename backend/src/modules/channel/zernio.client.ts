@@ -114,6 +114,20 @@ export async function replyToComment(key: string, text: string): Promise<void> {
   await http(V2_BASE).post(`/comments/${encodeURIComponent(key)}/replies`, { text }, { headers: { 'Idempotency-Key': `rp-${key}` } });
 }
 
+/**
+ * Putuskan akun di Zernio (DELETE /v2/accounts/{id}, diproses sebagai job).
+ * Zernio menyimpannya selama masa tenggang (1 jam; 30 hari untuk nomor WhatsApp
+ * Business App) sebelum dihapus permanen. 404 = sudah terputus, dianggap berhasil.
+ */
+export async function disconnectAccount(accountId: string): Promise<void> {
+  try {
+    await http(V2_BASE).delete(`/accounts/${encodeURIComponent(accountId)}`, { headers: { 'Idempotency-Key': `disconnect-${accountId}` } });
+  } catch (err: any) {
+    if (err?.response?.status === 404) return;
+    throw err;
+  }
+}
+
 export async function getAccount(accountId: string): Promise<{ id: string; platform: string; profileId: string; [k: string]: unknown }> {
   const res = await http(V2_BASE).get(`/accounts/${encodeURIComponent(accountId)}`);
   return res.data;
