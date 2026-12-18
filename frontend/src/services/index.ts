@@ -17,6 +17,11 @@ export const channelService = {
   update: (id: string, payload: Partial<Channel> & { accessToken?: string }) =>
     api.put<ApiResponse<Channel>>(`/channels/${id}`, payload).then(r => r.data.data),
   delete: (id: string) => api.delete(`/channels/${id}`),
+  /** WhatsApp resmi lewat Zernio: dapatkan link Embedded Signup. */
+  zernioConnect: () =>
+    api.post<ApiResponse<{ authUrl: string }>>('/channels/zernio/connect').then(r => r.data.data),
+  zernioComplete: (payload: { accountId: string; username?: string }) =>
+    api.post<ApiResponse<Channel>>('/channels/zernio/complete', payload).then(r => r.data.data),
 };
 
 export const contactService = {

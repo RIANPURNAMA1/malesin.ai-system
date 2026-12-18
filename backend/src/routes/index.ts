@@ -17,7 +17,10 @@ import broadcastRoutes from '../modules/broadcast/broadcast.routes';
 import crmRoutes from '../modules/crm/pipeline.routes';
 import knowledgeFileRoutes from '../modules/knowledge/knowledge-file.routes';
 import leadSourceRoutes from '../modules/lead-source/lead-source.routes';
+import automationRoutes from '../modules/automation/automation.routes';
 import { handleWebhookGet, handleWebhookPost } from '../modules/webhook/webhook.handler';
+import zernioRoutes from '../modules/channel/zernio.routes';
+import { handleZernioWebhook } from '../modules/webhook/zernio.handler';
 import { handleInstagramWebhookGet, handleInstagramWebhookPost } from '../modules/webhook/instagram.handler';
 
 const router = Router();
@@ -25,6 +28,7 @@ const router = Router();
 router.get('/health', (_req: Request, res: Response) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
 
 router.use('/auth', authRoutes);
+router.use('/channels/zernio', zernioRoutes);
 router.use('/channels', channelRoutes);
 router.use('/conversations', conversationRoutes);
 router.use('/conversations/:conversationId/messages', messageRoutes);
@@ -35,6 +39,7 @@ router.use('/knowledge-files', knowledgeFileRoutes);
 router.use('/broadcasts', broadcastRoutes);
 router.use('/crm', crmRoutes);
 router.use('/lead-sources', leadSourceRoutes);
+router.use('/automation', automationRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/users', userRoutes);
 router.use('/posts', postRoutes);
@@ -45,6 +50,9 @@ router.use('/social-auth', tiktokPublishRoutes);
 // WhatsApp Webhook
 router.get('/webhook', handleWebhookGet);
 router.post('/webhook', handleWebhookPost);
+
+// Zernio Webhook (WhatsApp resmi via Zernio)
+router.post('/webhook/zernio', handleZernioWebhook);
 
 // Instagram Webhook
 router.get('/webhook/instagram', handleInstagramWebhookGet);

@@ -9,7 +9,7 @@ import { applyMessageStatus } from '../message/message-status';
 
 const conversationService = new ConversationService();
 
-interface WAMessage {
+export interface WAMessage {
   id: string;
   from: string;
   timestamp: string;
@@ -79,13 +79,18 @@ export async function handleWebhookPost(req: Request, res: Response) {
   }
 }
 
-async function processIncomingMessage(channelId: string, companyId: string, waMsg: WAMessage) {
+export async function processIncomingMessage(
+  channelId: string,
+  companyId: string,
+  waMsg: WAMessage,
+  extra: { mediaUrl?: string; senderName?: string } = {},
+) {
   const phone = waMsg.from;
-  const senderName = waMsg.from; // WhatsApp doesn't send name in webhook
 
   // Upsert contact
   const contact = await contactService.upsertByPhone(companyId, phone, {
     sourceChannel: 'WHATSAPP',
+    ...(extra.senderName ? { name: extra.senderName } : {}),
   });
 
   // Find or create conversation
@@ -98,7 +103,7 @@ async function processIncomingMessage(channelId: string, companyId: string, waMs
   }
 
   let content: string | undefined;
-  let mediaUrl: string | undefined;
+  let mediaUrl: string | undefined = extra.mediaUrl;
   let fileName: string | undefined;
   let reactionEmoji: string | undefined;
 

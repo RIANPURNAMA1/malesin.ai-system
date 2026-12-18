@@ -33,6 +33,13 @@ export default function WhatsAppConnectModal({ onClose }: Props) {
       toast.error(err?.response?.data?.message || 'Gagal menghubungkan WhatsApp'),
   });
 
+  const oneClick = useMutation({
+    mutationFn: () => channelService.zernioConnect(),
+    onSuccess: ({ authUrl }) => { window.location.href = authUrl; },
+    onError: (err: any) =>
+      toast.error(err?.response?.data?.message || 'Gagal membuka halaman koneksi WhatsApp'),
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.wabaId || !form.phoneNumberId || !form.accessToken) {
@@ -54,6 +61,24 @@ export default function WhatsAppConnectModal({ onClose }: Props) {
           <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 transition-colors">
             <XCircle className="w-5 h-5" />
           </button>
+        </div>
+
+        <div className="px-6 pt-5">
+          <button
+            type="button"
+            onClick={() => oneClick.mutate()}
+            disabled={oneClick.isPending}
+            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5b] text-white font-medium py-3 text-sm transition-colors disabled:opacity-60"
+          >
+            {oneClick.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+            Hubungkan 1 klik dengan akun Meta (disarankan)
+          </button>
+          <p className="text-xs text-gray-400 mt-2">
+            Login Facebook, pilih WhatsApp Business Account & nomor. Tanpa perlu membuat Meta App sendiri.
+          </p>
+          <div className="flex items-center gap-3 mt-5 text-xs text-gray-400">
+            <div className="flex-1 h-px bg-gray-100" /> atau isi manual (Advanced) <div className="flex-1 h-px bg-gray-100" />
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-5">

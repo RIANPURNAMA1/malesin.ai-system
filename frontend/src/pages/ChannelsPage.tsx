@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { channelService, whatsappUnofficialService, aiAgentService, userService } from '../services/index';
 import ChannelSettingsModal, { readChannelSettings, DISTRIBUTION_LABEL } from '../components/ChannelSettingsModal';
@@ -188,6 +188,28 @@ export default function ChannelsPage() {
   const agentList = (Array.isArray(agentsData) ? agentsData : []) as { id: string; name: string }[];
   const userList = (Array.isArray(usersData) ? usersData : []) as { id: string; name: string }[];
   const channelList = (Array.isArray(channels) ? channels : []) as Channel[];
+
+  // Kembali dari Zernio (WhatsApp resmi 1 klik): selesaikan pembuatan kanal.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const zernioHandled = useRef(false);
+  useEffect(() => {
+    if (searchParams.get('zernio') !== 'whatsapp' || zernioHandled.current) return;
+    zernioHandled.current = true;
+    const accountId = searchParams.get('accountId');
+    const error = searchParams.get('error');
+    setSearchParams({}, { replace: true });
+    if (error || !accountId) {
+      toast.error(error === 'connection_cancelled' ? 'Koneksi WhatsApp dibatalkan' : `Gagal menghubungkan WhatsApp${error ? ` (${error})` : ''}`);
+      return;
+    }
+    channelService
+      .zernioComplete({ accountId, username: searchParams.get('username') || undefined })
+      .then(() => {
+        qc.invalidateQueries({ queryKey: ['channels'] });
+        toast.success('WhatsApp berhasil terhubung!');
+      })
+      .catch((err: any) => toast.error(err?.response?.data?.message || 'Gagal menyimpan kanal WhatsApp'));
+  }, [searchParams, setSearchParams, qc]);
 
   // Real-time WA Unofficial status
   useEffect(() => {
