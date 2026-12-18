@@ -4,7 +4,7 @@ import { authenticate, authorize } from '../../middlewares/auth.middleware';
 import { createError } from '../../middlewares/error.middleware';
 import { success } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
-import { ensureProfile, createConnectUrl, getAccount, getSandbox, startSandboxSession, ZERNIO_PROVIDER } from './zernio.client';
+import { ensureProfile, createConnectUrl, createInstagramConnectUrl, getAccount, getSandbox, startSandboxSession, ZERNIO_PROVIDER } from './zernio.client';
 
 /**
  * Hubungkan WhatsApp resmi lewat Zernio (hosted Embedded Signup).
@@ -20,8 +20,13 @@ router.post('/connect', async (req: AuthRequest, res: Response, next: NextFuncti
     const profileId = await ensureProfile(req.user!.companyId);
     const frontend = (process.env.FRONTEND_URL || '').replace(/\/+$/, '');
     if (!frontend) throw createError('FRONTEND_URL belum diset di server', 500);
-    const onboarding = req.body?.mode === 'business_app' ? 'business_app' : 'api';
-    const authUrl = await createConnectUrl(profileId, `${frontend}/channels?zernio=whatsapp`, process.env.ZERNIO_BRAND_NAME || 'Malesin AI', onboarding);
+    let authUrl: string;
+    if (req.body?.platform === 'instagram') {
+      authUrl = await createInstagramConnectUrl(profileId, `${frontend}/channels?zernio=instagram`);
+    } else {
+      const onboarding = req.body?.mode === 'business_app' ? 'business_app' : 'api';
+      authUrl = await createConnectUrl(profileId, `${frontend}/channels?zernio=whatsapp`, process.env.ZERNIO_BRAND_NAME || 'Malesin AI', onboarding);
+    }
     success(res, { authUrl });
   } catch (err) { next(err); }
 });
@@ -33,27 +38,36 @@ router.post('/complete', async (req: AuthRequest, res: Response, next: NextFunct
     if (!accountId) throw createError('accountId wajib diisi', 400);
 
     // Jangan percaya query string dari browser: pastikan akun memang milik profile company ini.
+    const platform = req.body?.platform === 'instagram' ? 'instagram' : 'whatsapp';
+    const type = platform === 'instagram' ? 'INSTAGRAM' : 'WHATSAPP';
+    const label = platform === 'instagram' ? 'Instagram' : 'WhatsApp';
+
     const profileId = await ensureProfile(companyId);
     const account = await getAccount(accountId).catch(() => null);
-    if (!account || account.profileId !== profileId || account.platform !== 'whatsapp') {
-      throw createError('Akun WhatsApp tidak ditemukan untuk company ini', 403);
+    if (!account || account.profileId !== profileId || account.platform !== platform) {
+      throw createError(`Akun ${label} tidak ditemukan untuk company ini`, 403);
     }
 
     const existing = await prisma.channel.findFirst({
-      where: { companyId, type: 'WHATSAPP', metadata: { path: '$.zernioAccountId', equals: accountId } },
+      where: { companyId, type, metadata: { path: '$.zernioAccountId', equals: accountId } },
     });
-    if (existing) return success(res, existing, 'WhatsApp sudah terhubung');
+    if (existing) return success(res, existing, `${label} sudah terhubung`);
 
-    const phone = String(req.body?.username || '').trim();
+    const username = String(req.body?.username || '').trim();
     const channel = await prisma.channel.create({
       data: {
         companyId,
-        type: 'WHATSAPP',
-        name: phone ? `WhatsApp ${phone}` : 'WhatsApp Business',
-        metadata: { provider: ZERNIO_PROVIDER, zernioAccountId: accountId, zernioProfileId: profileId, phone: phone || null },
+        type,
+        name: platform === 'instagram'
+          ? `Instagram ${username ? `@${username.replace(/^@/, '')}` : ''}`.trim()
+          : username ? `WhatsApp ${username}` : 'WhatsApp Business',
+        metadata: {
+          provider: ZERNIO_PROVIDER, zernioAccountId: accountId, zernioProfileId: profileId,
+          ...(platform === 'instagram' ? { username: username || null } : { phone: username || null }),
+        },
       },
     });
-    success(res, channel, 'WhatsApp berhasil terhubung', 201);
+    success(res, channel, `${label} berhasil terhubung`, 201);
   } catch (err) { next(err); }
 });
 

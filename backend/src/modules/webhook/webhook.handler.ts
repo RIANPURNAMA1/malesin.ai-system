@@ -83,13 +83,13 @@ export async function processIncomingMessage(
   channelId: string,
   companyId: string,
   waMsg: WAMessage,
-  extra: { mediaUrl?: string; senderName?: string } = {},
+  extra: { mediaUrl?: string; senderName?: string; sourceChannel?: string } = {},
 ) {
   const phone = waMsg.from;
 
   // Upsert contact
   const contact = await contactService.upsertByPhone(companyId, phone, {
-    sourceChannel: 'WHATSAPP',
+    sourceChannel: extra.sourceChannel ?? 'WHATSAPP',
     ...(extra.senderName ? { name: extra.senderName } : {}),
   });
 

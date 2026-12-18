@@ -15,6 +15,8 @@ import WhatsAppConnectModal from '../components/WhatsAppConnectModal';
 import WhatsAppUnofficialConnectModal from '../components/WhatsAppUnofficialConnectModal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import TikTokConnectModal from '../components/TikTokConnectModal';
+import InstagramConnectModal from '../components/InstagramConnectModal';
+import CommentToDmModal from '../components/CommentToDmModal';
 import TikTokIcon from '../components/TikTokIcon';
 
 /* ------------------------------------------------------------------ */
@@ -177,6 +179,8 @@ export default function ChannelsPage() {
   const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
   const [showWhatsAppUnofficialModal, setShowWhatsAppUnofficialModal] = useState(false);
   const [showTikTokModal, setShowTikTokModal] = useState(false);
+  const [showInstagramModal, setShowInstagramModal] = useState(false);
+  const [commentDmChannel, setCommentDmChannel] = useState<Channel | null>(null);
   const [deviceStatus, setDeviceStatus] = useState<Record<string, string>>({});
   const [settingsChannel, setSettingsChannel] = useState<Channel | null>(null);
   const [reconnectChannel, setReconnectChannel] = useState<{ id: string; name: string } | null>(null);
@@ -193,22 +197,24 @@ export default function ChannelsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const zernioHandled = useRef(false);
   useEffect(() => {
-    if (searchParams.get('zernio') !== 'whatsapp' || zernioHandled.current) return;
+    const zPlatform = searchParams.get('zernio');
+    if ((zPlatform !== 'whatsapp' && zPlatform !== 'instagram') || zernioHandled.current) return;
+    const zLabel = zPlatform === 'instagram' ? 'Instagram' : 'WhatsApp';
     zernioHandled.current = true;
     const accountId = searchParams.get('accountId');
     const error = searchParams.get('error');
     setSearchParams({}, { replace: true });
     if (error || !accountId) {
-      toast.error(error === 'connection_cancelled' ? 'Koneksi WhatsApp dibatalkan' : `Gagal menghubungkan WhatsApp${error ? ` (${error})` : ''}`);
+      toast.error(error === 'connection_cancelled' ? `Koneksi ${zLabel} dibatalkan` : `Gagal menghubungkan ${zLabel}${error ? ` (${error})` : ''}`);
       return;
     }
     channelService
-      .zernioComplete({ accountId, username: searchParams.get('username') || undefined })
+      .zernioComplete({ accountId, username: searchParams.get('username') || undefined, platform: zPlatform })
       .then(() => {
         qc.invalidateQueries({ queryKey: ['channels'] });
-        toast.success('WhatsApp berhasil terhubung!');
+        toast.success(`${zLabel} berhasil terhubung!`);
       })
-      .catch((err: any) => toast.error(err?.response?.data?.message || 'Gagal menyimpan kanal WhatsApp'));
+      .catch((err: any) => toast.error(err?.response?.data?.message || `Gagal menyimpan kanal ${zLabel}`));
   }, [searchParams, setSearchParams, qc]);
 
   // Real-time WA Unofficial status
@@ -437,6 +443,14 @@ export default function ChannelsPage() {
                           </>
                         ) : (
                           <>
+                            {ch.type === 'INSTAGRAM' && ch.metadata?.provider === 'ZERNIO' && (
+                              <button
+                                onClick={() => setCommentDmChannel(ch)}
+                                className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 transition hover:bg-gray-50"
+                              >
+                                Komentar ke DM
+                              </button>
+                            )}
                             {ch.type === 'TIKTOK' && (
                               <button
                                 onClick={() => navigate(`/channels/tiktok/${ch.id}`)}
@@ -487,10 +501,13 @@ export default function ChannelsPage() {
             if (id === 'WHATSAPP') setShowWhatsAppModal(true);
             else if (id === 'WHATSAPP_UNOFFICIAL') setShowWhatsAppUnofficialModal(true);
             else if (id === 'TIKTOK') setShowTikTokModal(true);
+            else if (id === 'INSTAGRAM') setShowInstagramModal(true);
           }}
         />
       )}
       {showWhatsAppModal && <WhatsAppConnectModal onClose={() => setShowWhatsAppModal(false)} />}
+      {showInstagramModal && <InstagramConnectModal onClose={() => setShowInstagramModal(false)} />}
+      {commentDmChannel && <CommentToDmModal channel={commentDmChannel} onClose={() => setCommentDmChannel(null)} />}
       {showWhatsAppUnofficialModal && <WhatsAppUnofficialConnectModal onClose={() => setShowWhatsAppUnofficialModal(false)} />}
       <ConfirmDialog
         open={!!deleteChannel}
@@ -524,7 +541,7 @@ export default function ChannelsPage() {
 /* Tambah kanal (wizard)                                               */
 /* ------------------------------------------------------------------ */
 
-const SPECIAL_PLATFORMS = ['WHATSAPP', 'WHATSAPP_UNOFFICIAL', 'TIKTOK'];
+const SPECIAL_PLATFORMS = ['WHATSAPP', 'WHATSAPP_UNOFFICIAL', 'TIKTOK', 'INSTAGRAM'];
 
 function ConnectionModal({
   onClose,

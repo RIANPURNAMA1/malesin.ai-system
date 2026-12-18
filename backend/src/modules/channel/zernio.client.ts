@@ -88,6 +88,32 @@ export async function createConnectUrl(profileId: string, redirectUrl: string, b
   return res.data.authUrl;
 }
 
+/** URL OAuth Instagram (akun Business/Creator) lewat Zernio. */
+export async function createInstagramConnectUrl(profileId: string, redirectUrl: string): Promise<string> {
+  const res = await http(V1_BASE).get('/connect/instagram', {
+    params: { profileId, redirect_url: redirectUrl, loginMethod: 'instagram_login' },
+  });
+  if (!res.data?.authUrl) throw createError('Zernio tidak mengembalikan authUrl', 502);
+  return res.data.authUrl;
+}
+
+/** Id komentar versi Zernio: `{accountId}:{platformPostId}:{platformCommentId}`. */
+export function commentKey(accountId: string, platformPostId: string, commentId: string): string {
+  if (commentId.includes(':')) return commentId;
+  return [accountId, platformPostId, commentId].map(encodeURIComponent).join(':');
+}
+
+/** DM ke orang yang berkomentar (Meta: 1x per komentar, maks. 7 hari). Mengembalikan messageId. */
+export async function sendPrivateReply(key: string, text: string): Promise<string | undefined> {
+  const res = await http(V2_BASE).post(`/comments/${encodeURIComponent(key)}/private-replies`, { text }, { headers: { 'Idempotency-Key': `pr-${key}` } });
+  return res.data?.messageId;
+}
+
+/** Balas komentar secara publik di thread-nya. */
+export async function replyToComment(key: string, text: string): Promise<void> {
+  await http(V2_BASE).post(`/comments/${encodeURIComponent(key)}/replies`, { text }, { headers: { 'Idempotency-Key': `rp-${key}` } });
+}
+
 export async function getAccount(accountId: string): Promise<{ id: string; platform: string; profileId: string; [k: string]: unknown }> {
   const res = await http(V2_BASE).get(`/accounts/${encodeURIComponent(accountId)}`);
   return res.data;

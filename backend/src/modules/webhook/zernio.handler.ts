@@ -7,11 +7,13 @@ import { processIncomingMessage, WAMessage } from './webhook.handler';
 import { getIO } from '../../sockets/socket.server';
 import { markHumanActivity } from '../ai-agent/ai-takeover';
 import { trackOutbound } from '../conversation/conversation-tracking';
+import { handleInstagramComment, ZernioComment } from '../channel/comment-dm';
 
 /**
  * Webhook Zernio (format v1, dibuat lewat POST /v1/webhooks/settings).
  * Ditandatangani dengan X-Zernio-Signature = hex HMAC-SHA256(raw body, ZERNIO_WEBHOOK_SECRET).
- * Event yang dipakai: message.received, message.sent/delivered/read/failed.
+ * Event yang dipakai: message.received, message.sent/delivered/read/failed (WhatsApp & Instagram),
+ * comment.received (Instagram → aturan Komentar ke DM).
  */
 
 const STATUS: Record<string, OutboundStatus> = {
@@ -40,6 +42,8 @@ interface ZernioEvent {
   source?: string;
   conversation?: { id?: string; participantId?: string; participantName?: string };
   account?: { accountId?: string; id?: string };
+  comment?: ZernioComment;
+  post?: { permalink?: string };
   message?: {
     platform?: string;
     conversationId?: string;
@@ -47,7 +51,7 @@ interface ZernioEvent {
     direction?: string;
     text?: string | null;
     attachments?: ZernioAttachment[];
-    sender?: { id?: string; phoneNumber?: string; name?: string };
+    sender?: { id?: string; phoneNumber?: string; name?: string; username?: string };
     sentAt?: string;
   };
 }
@@ -61,14 +65,22 @@ export async function handleZernioWebhook(req: Request, res: Response) {
   if (!firstTime(evt.id ?? req.get('X-Zernio-Event-Id'))) return;
 
   try {
-    const msg = evt.message;
     const accountId = evt.account?.accountId ?? evt.account?.id;
-    if (!msg || !accountId || msg.platform !== 'whatsapp') return;
+    if (!accountId) return;
 
-    const channel = await prisma.channel.findFirst({
-      where: { type: 'WHATSAPP', isActive: true, metadata: { path: '$.zernioAccountId', equals: accountId } },
-      select: { id: true, companyId: true },
-    });
+    // Komentar Instagram → aturan Komentar ke DM.
+    if (evt.event === 'comment.received') {
+      if ((evt.comment as { platform?: string } | undefined)?.platform !== 'instagram' || !evt.comment) return;
+      const igChannel = await findChannel('INSTAGRAM', accountId, true);
+      if (igChannel) await handleInstagramComment(igChannel, accountId, evt.comment, evt.post);
+      return;
+    }
+
+    const msg = evt.message;
+    const type = msg?.platform === 'whatsapp' ? 'WHATSAPP' : msg?.platform === 'instagram' ? 'INSTAGRAM' : null;
+    if (!msg || !type) return;
+
+    const channel = await findChannel(type, accountId);
     if (!channel) return logger.warn(`Zernio webhook: kanal untuk akun ${accountId} tidak ditemukan`);
 
     // Balasan yang diketik langsung di aplikasi WhatsApp Business (coexistence): catat di inbox.
@@ -79,20 +91,34 @@ export async function handleZernioWebhook(req: Request, res: Response) {
 
     const status = STATUS[evt.event ?? ''];
     if (status) {
-      if (msg.platformMessageId) await applyMessageStatus(channel.companyId, msg.platformMessageId, status);
+      if (msg.platformMessageId) {
+        await applyMessageStatus(channel.companyId, msg.platformMessageId, status);
+        // Pesan pertama yang kita buka sendiri (mis. DM dari komentar): simpan id percakapan Zernio-nya.
+        if (msg.conversationId) await rememberZernioConversation(msg.platformMessageId, msg.conversationId);
+      }
       return;
     }
 
     if (evt.event === 'message.received' && msg.direction === 'incoming') {
-      await handleInbound(channel.id, channel.companyId, msg);
+      await handleInbound(channel.id, channel.companyId, msg, type);
     }
   } catch (err) {
     logger.error('Zernio webhook processing error', err);
   }
 }
 
-async function handleInbound(channelId: string, companyId: string, msg: NonNullable<ZernioEvent['message']>) {
-  const from = (msg.sender?.phoneNumber || msg.sender?.id || '').replace(/\D/g, '');
+async function findChannel(type: 'WHATSAPP' | 'INSTAGRAM', accountId: string, withMeta = false) {
+  return prisma.channel.findFirst({
+    where: { type, isActive: true, metadata: { path: '$.zernioAccountId', equals: accountId } },
+    select: { id: true, companyId: true, metadata: withMeta },
+  });
+}
+
+async function handleInbound(channelId: string, companyId: string, msg: NonNullable<ZernioEvent['message']>, type: 'WHATSAPP' | 'INSTAGRAM') {
+  // WhatsApp: nomor telepon. Instagram: id pengguna (IGSID) dipakai sebagai "phone" kontak, sama seperti integrasi IG langsung.
+  const from = type === 'WHATSAPP'
+    ? (msg.sender?.phoneNumber || msg.sender?.id || '').replace(/\D/g, '')
+    : (msg.sender?.id || '').trim();
   if (!from || !msg.platformMessageId) return;
 
   const att = msg.attachments?.[0];
@@ -126,22 +152,26 @@ async function handleInbound(channelId: string, companyId: string, msg: NonNulla
     }
   }
 
-  await processIncomingMessage(channelId, companyId, waMsg, { mediaUrl, senderName: msg.sender?.name });
+  const senderName = type === 'INSTAGRAM' && msg.sender?.username ? `@${msg.sender.username}` : msg.sender?.name;
+  await processIncomingMessage(channelId, companyId, waMsg, { mediaUrl, senderName, sourceChannel: type });
 
   // Simpan conversationId Zernio supaya balasan dikirim ke percakapan yang sama.
-  if (msg.conversationId) {
-    const saved = await prisma.message.findUnique({
-      where: { wamid: msg.platformMessageId },
-      select: { conversation: { select: { id: true, metadata: true } } },
+  if (msg.conversationId) await rememberZernioConversation(msg.platformMessageId, msg.conversationId);
+}
+
+/** Simpan id percakapan Zernio di percakapan Malesin yang memuat pesan `wamid`. */
+async function rememberZernioConversation(wamid: string, zernioConversationId: string) {
+  const saved = await prisma.message.findUnique({
+    where: { wamid },
+    select: { conversation: { select: { id: true, metadata: true } } },
+  });
+  const conv = saved?.conversation;
+  const meta = (conv?.metadata ?? {}) as Record<string, unknown>;
+  if (conv && meta.zernioConversationId !== zernioConversationId) {
+    await prisma.conversation.update({
+      where: { id: conv.id },
+      data: { metadata: { ...meta, zernioConversationId } },
     });
-    const conv = saved?.conversation;
-    const meta = (conv?.metadata ?? {}) as Record<string, unknown>;
-    if (conv && meta.zernioConversationId !== msg.conversationId) {
-      await prisma.conversation.update({
-        where: { id: conv.id },
-        data: { metadata: { ...meta, zernioConversationId: msg.conversationId } },
-      });
-    }
   }
 }
 
