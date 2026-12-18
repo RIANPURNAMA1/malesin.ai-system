@@ -24,8 +24,6 @@ export const channelService = {
   /** Pindahkan chat/kontak/riwayat dari kanal WhatsApp lama ke WhatsApp Business. dryRun = hanya hitung. */
   migrateData: (sourceId: string, payload: { targetChannelId: string; copySettings?: boolean; deleteSource?: boolean; dryRun?: boolean }) =>
     api.post<ApiResponse<{ conversations: number; messages: number; contacts: number; broadcasts: number; merged: number; moved: number; dryRun: boolean; sourceDeleted: boolean }>>(`/channels/${sourceId}/migrate-data`, payload).then(r => r.data.data),
-  zernioSandbox: (phone: string) =>
-    api.post<ApiResponse<{ sandboxNumber: string }>>('/channels/zernio/sandbox', { phone }).then(r => r.data),
   zernioComplete: (payload: { accountId: string; username?: string; platform?: 'whatsapp' | 'instagram' }) =>
     api.post<ApiResponse<Channel>>('/channels/zernio/complete', payload).then(r => r.data.data),
 };
