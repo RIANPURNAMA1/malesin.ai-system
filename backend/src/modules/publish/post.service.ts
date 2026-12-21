@@ -98,7 +98,12 @@ export class PostService {
         ...(data.mediaUrls && { mediaUrls: data.mediaUrls }),
         ...(data.options !== undefined && { options: normalizePostOptions(data.options) as unknown as object }),
         ...(data.scheduledAt !== undefined && { scheduledAt: data.scheduledAt ? new Date(data.scheduledAt) : null }),
-        ...(data.status && { status: data.status as any }),
+        // Status mengikuti jadwal: ada jadwal → SCHEDULED, jadwal dihapus → DRAFT (kecuali status diminta eksplisit).
+        ...(data.status
+          ? { status: data.status as any }
+          : data.scheduledAt !== undefined && current.status !== 'PUBLISHING'
+            ? { status: data.scheduledAt ? 'SCHEDULED' : 'DRAFT' }
+            : {}),
         ...(data.channelId !== undefined && { channelId: data.channelId }),
       },
     });

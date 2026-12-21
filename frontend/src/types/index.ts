@@ -178,6 +178,18 @@ export interface PostOptions {
   altTexts: string[];
 }
 
+/** Lagu rekomendasi dari katalog musik (belum tersimpan di perpustakaan company). */
+export interface CatalogTrack {
+  id: string;
+  title: string;
+  artist: string;
+  durationSec: number;
+  image: string | null;
+  previewUrl: string;
+  license: string;
+  nonCommercial: boolean;
+}
+
 export interface MusicTrack {
   id: string;
   title: string;

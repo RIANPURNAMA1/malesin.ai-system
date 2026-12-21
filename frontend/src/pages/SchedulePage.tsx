@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { postService } from '../services/index';
 import CreatePostModal from '../components/schedule/CreatePostModal';
 import { Post } from '../types';
-import { Calendar, Clock, Image, Instagram, X, Plus, Send, Edit2, Trash2, MoreHorizontal, Loader2, CheckCircle2, AlertCircle, ArrowLeft, MapPin, UserPlus, ChevronRight, Globe, Play } from 'lucide-react';
+import { Calendar, Clock, Image, Instagram, Plus, Send, Edit2, Trash2, ExternalLink, Loader2, CheckCircle2, AlertCircle, Play } from 'lucide-react';
 import TikTokIcon from '../components/TikTokIcon';
 import TikTokPostModal from '../components/TikTokPostModal';
 import toast from 'react-hot-toast';
@@ -21,9 +21,22 @@ const statusStyles: Record<string, string> = {
   FAILED: 'bg-red-100 text-red-500',
 };
 
+const statusLabels: Record<string, string> = {
+  DRAFT: 'Draft',
+  SCHEDULED: 'Terjadwal',
+  PUBLISHING: 'Memposting',
+  PUBLISHED: 'Terbit',
+  FAILED: 'Gagal',
+};
+
+const typeLabels: Record<string, string> = { feed: 'Postingan', reel: 'Reel', story: 'Story' };
+const isVideoUrl = (url: string) => /\.(mp4|mov|m4v|avi)(\?|#|$)/i.test(url);
+const errMsg = (err: any, fallback: string) => err?.response?.data?.message || err?.message || fallback;
+
 export default function SchedulePage() {
   const [activeTab, setActiveTab] = useState('Instagram');
   const [showModal, setShowModal] = useState(false);
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -33,16 +46,36 @@ export default function SchedulePage() {
 
   const deleteMutation = useMutation({
     mutationFn: postService.delete,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['posts'] }); toast.success('Post deleted'); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['posts'] }); toast.success('Post dihapus'); },
+    onError: (err: any) => toast.error(errMsg(err, 'Gagal menghapus post')),
   });
 
   const publishMutation = useMutation({
     mutationFn: postService.publishNow,
-    onSuccess: (res) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['posts'] });
-      toast.success('Post published!');
+      toast.success('Post sedang diproses untuk diposting');
+    },
+    onError: (err: any) => {
+      qc.invalidateQueries({ queryKey: ['posts'] });
+      toast.error(errMsg(err, 'Gagal memposting'));
     },
   });
+
+  // Status Zernio diselaraskan server tiap 60 detik; segarkan daftar selama masih ada post yang menunggu.
+  useEffect(() => {
+    const waiting = (data?.posts ?? []).some(p => p.status === 'PUBLISHING' || p.status === 'SCHEDULED');
+    if (!waiting) return;
+    const t = setInterval(() => qc.invalidateQueries({ queryKey: ['posts'] }), 30_000);
+    return () => clearInterval(t);
+  }, [data, qc]);
+
+  const confirmDelete = (post: Post) => {
+    if (window.confirm('Hapus post ini? Jadwal di Zernio juga akan dibatalkan.')) deleteMutation.mutate(post.id);
+  };
+  const confirmPublish = (post: Post) => {
+    if (window.confirm('Posting sekarang ke akun Instagram?')) publishMutation.mutate(post.id);
+  };
 
   const posts = data?.posts || [];
 
@@ -51,12 +84,12 @@ export default function SchedulePage() {
       <div className="flex-shrink-0 px-6 lg:px-8 pt-6 pb-0">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">Scheduled Posts</h1>
-            <p className="text-sm text-gray-500 mt-1">Schedule and manage your Instagram & TikTok posts</p>
+            <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">Jadwal Posting</h1>
+            <p className="text-sm text-gray-500 mt-1">Buat, jadwalkan, dan kelola postingan Instagram & TikTok</p>
           </div>
           <button onClick={() => setShowModal(true)} className="gradient-btn px-5 py-2.5 text-sm">
             <Plus className="w-4 h-4" />
-            Create Schedule
+            Buat Postingan
           </button>
         </div>
 
@@ -83,9 +116,15 @@ export default function SchedulePage() {
           <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
         ) : posts.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 text-gray-400">
-            <Calendar className="w-12 h-12 mb-3 opacity-40" />
-            <p className="text-gray-500 font-medium">No scheduled posts</p>
-            <p className="text-sm mt-1">Create your first {activeTab} post schedule.</p>
+            <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mb-3">
+              <Calendar className="w-8 h-8" />
+            </div>
+            <p className="text-gray-700 font-semibold">Belum ada postingan</p>
+            <p className="text-sm mt-1">Buat jadwal postingan {activeTab} pertamamu.</p>
+            <button onClick={() => setShowModal(true)} className="gradient-btn px-4 py-2 text-sm mt-4">
+              <Plus className="w-4 h-4" />
+              Buat Postingan
+            </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -93,19 +132,22 @@ export default function SchedulePage() {
               <thead>
                 <tr className="border-b border-gray-200">
                   <th className="text-left py-3.5 px-3 text-xs font-semibold text-gray-400 uppercase tracking-wider">Media</th>
-                  <th className="text-left py-3.5 px-3 text-xs font-semibold text-gray-400 uppercase tracking-wider">Caption</th>
-                  <th className="text-left py-3.5 px-3 text-xs font-semibold text-gray-400 uppercase tracking-wider">Schedule</th>
+                  <th className="text-left py-3.5 px-3 text-xs font-semibold text-gray-400 uppercase tracking-wider">Keterangan</th>
+                  <th className="text-left py-3.5 px-3 text-xs font-semibold text-gray-400 uppercase tracking-wider">Jadwal</th>
                   <th className="text-left py-3.5 px-3 text-xs font-semibold text-gray-400 uppercase tracking-wider">Status</th>
-                  <th className="text-right py-3.5 px-3 text-xs font-semibold text-gray-400 uppercase tracking-wider">Action</th>
+                  <th className="text-right py-3.5 px-3 text-xs font-semibold text-gray-400 uppercase tracking-wider">Aksi</th>
                 </tr>
               </thead>
               <tbody>
                 {posts.map(post => (
                   <tr key={post.id} className="border-b border-gray-100 hover:bg-gray-50/50 transition-colors">
                     <td className="py-3.5 px-3">
-                      <div className="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center overflow-hidden flex-shrink-0">
+                      <div className="relative w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center overflow-hidden flex-shrink-0">
+                        {(post.mediaUrls?.length ?? 0) > 1 && (
+                          <span className="absolute bottom-0 right-0 z-10 rounded-tl-md bg-black/60 px-1 text-[10px] font-medium text-white">+{post.mediaUrls.length - 1}</span>
+                        )}
                         {post.mediaUrls?.[0] ? (
-                          post.mediaUrls[0].match(/\.(mp4|mov|avi)$/i) ? (
+                          isVideoUrl(post.mediaUrls[0]) ? (
                             <div className="relative w-full h-full">
                               <video src={mediaUrl(post.mediaUrls[0])} className="w-full h-full object-cover" muted />
                               <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
@@ -121,7 +163,10 @@ export default function SchedulePage() {
                       </div>
                     </td>
                     <td className="py-3.5 px-3">
-                      <p className="text-gray-700 font-medium line-clamp-1 max-w-xs">{post.caption || 'No caption'}</p>
+                      <p className="text-gray-700 font-medium line-clamp-1 max-w-xs">{post.caption || 'Tanpa keterangan'}</p>
+                      {post.platform === 'INSTAGRAM' && post.options?.postType && (
+                        <span className="mt-1 inline-block rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500">{typeLabels[post.options.postType] ?? post.options.postType}</span>
+                      )}
                     </td>
                     <td className="py-3.5 px-3">
                       <div className="flex items-center gap-2.5 text-gray-500">
@@ -129,11 +174,11 @@ export default function SchedulePage() {
                           <>
                             <span className="flex items-center gap-1">
                               <Calendar className="w-3.5 h-3.5" />
-                              {new Date(post.scheduledAt).toLocaleDateString()}
+                              {new Date(post.scheduledAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
                             </span>
                             <span className="flex items-center gap-1">
                               <Clock className="w-3.5 h-3.5" />
-                              {new Date(post.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              {new Date(post.scheduledAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
                             </span>
                           </>
                         ) : (
@@ -146,7 +191,7 @@ export default function SchedulePage() {
                         {post.status === 'PUBLISHING' && <Loader2 className="w-3 h-3 inline mr-1 animate-spin" />}
                         {post.status === 'PUBLISHED' && <CheckCircle2 className="w-3 h-3 inline mr-1" />}
                         {post.status === 'FAILED' && <AlertCircle className="w-3 h-3 inline mr-1" />}
-                        {post.status}
+                        {statusLabels[post.status] ?? post.status}
                       </span>
                       {post.status === 'FAILED' && post.errorMessage && (
                         <p className="mt-1 max-w-[220px] text-[11px] leading-snug text-red-500 line-clamp-2" title={post.errorMessage}>{post.errorMessage}</p>
@@ -154,14 +199,23 @@ export default function SchedulePage() {
                     </td>
                     <td className="py-3.5 px-3 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        {post.status === 'DRAFT' || post.status === 'SCHEDULED' ? (
+                        {post.platform === 'INSTAGRAM' && post.status !== 'PUBLISHED' && post.status !== 'PUBLISHING' && (
                           <button
-                            onClick={() => publishMutation.mutate(post.id)}
-                            disabled={publishMutation.isPending}
-                            className="p-1.5 rounded-lg text-primary hover:bg-primary/10 transition-all"
-                            title="Publish now"
+                            onClick={() => setEditingPost(post)}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-primary hover:bg-primary/10 transition-all"
+                            title="Ubah"
                           >
-                            <Send className="w-4 h-4" />
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        )}
+                        {post.status === 'DRAFT' || post.status === 'SCHEDULED' || post.status === 'FAILED' ? (
+                          <button
+                            onClick={() => confirmPublish(post)}
+                            disabled={publishMutation.isPending}
+                            className="p-1.5 rounded-lg text-primary hover:bg-primary/10 transition-all disabled:opacity-50"
+                            title={post.status === 'FAILED' ? 'Coba posting lagi' : 'Posting sekarang'}
+                          >
+                            {publishMutation.isPending && publishMutation.variables === post.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                           </button>
                         ) : null}
                         {post.permalink && (
@@ -170,14 +224,16 @@ export default function SchedulePage() {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-all"
-                            title="Open post"
+                            title="Buka postingan"
                           >
-                            <MoreHorizontal className="w-4 h-4" />
+                            <ExternalLink className="w-4 h-4" />
                           </a>
                         )}
                         <button
-                          onClick={() => deleteMutation.mutate(post.id)}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-danger hover:bg-red-50 transition-all"
+                          onClick={() => confirmDelete(post)}
+                          disabled={deleteMutation.isPending}
+                          title="Hapus"
+                          className="p-1.5 rounded-lg text-gray-400 hover:text-danger hover:bg-red-50 transition-all disabled:opacity-50"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -198,6 +254,7 @@ export default function SchedulePage() {
           <CreatePostModal onClose={() => setShowModal(false)} />
         )
       ) : null}
+      {editingPost && <CreatePostModal key={editingPost.id} post={editingPost} onClose={() => setEditingPost(null)} />}
     </div>
   );
 }

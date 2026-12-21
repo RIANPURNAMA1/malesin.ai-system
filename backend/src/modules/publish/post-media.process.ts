@@ -9,6 +9,7 @@ import { success } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
 import { UPLOADS_ROOT, toPublicUrl } from '../knowledge/knowledge-upload';
 import { probe, mixMusic, photosToReel, resolveOwnUpload, newOutputPath } from './media-processing';
+import { catalogConfigured, searchCatalog, downloadCatalogTrack } from './music-catalog.service';
 
 /** Perpustakaan musik company + proses pasang musik ke video / buat Reel dari foto. */
 
@@ -105,6 +106,46 @@ export async function deleteMusic(req: AuthRequest, res: Response, next: NextFun
     fs.promises.unlink(path.join(UPLOADS_ROOT, track.storagePath)).catch(() => undefined);
     success(res, null, 'Musik dihapus');
   } catch (err) { next(err); }
+}
+
+/** Rekomendasi musik: tren / genre / pencarian dari katalog Jamendo. */
+export async function catalogSearchHandler(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    if (!catalogConfigured()) return success(res, { configured: false, tracks: [] });
+    const tracks = await searchCatalog({
+      q: String(req.query.q ?? '').slice(0, 100),
+      tag: String(req.query.tag ?? '').replace(/[^a-z0-9+ -]/gi, '').slice(0, 40) || undefined,
+      page: Number(req.query.page) || 1,
+    });
+    success(res, { configured: true, tracks });
+  } catch (err) { next(err); }
+}
+
+/** Simpan lagu katalog ke perpustakaan company supaya bisa dicampur ke video. Lagu yang sama tidak diunduh dua kali. */
+export async function catalogImportHandler(req: AuthRequest, res: Response, next: NextFunction) {
+  let abs: string | undefined;
+  try {
+    const companyId = req.user!.companyId;
+    const dl = await downloadCatalogTrack(String(req.body?.id ?? ''), companyId);
+    abs = dl.abs;
+    const title = dl.title.slice(0, 150);
+    const artist = dl.artist.slice(0, 150);
+    const dup = await prisma.musicTrack.findFirst({ where: { companyId, title, artist } });
+    if (dup) {
+      fs.promises.unlink(dl.abs).catch(() => undefined);
+      return success(res, trackDto(req, dup));
+    }
+    const info = await probe(dl.abs);
+    if (!info.hasAudio) throw createError('File lagu tidak berisi audio', 502);
+    const track = await prisma.musicTrack.create({
+      data: { companyId, title, artist, storagePath: dl.rel, durationSec: Math.round(info.durationSec) },
+    });
+    abs = undefined;
+    success(res, trackDto(req, track), 'Lagu ditambahkan dari katalog', 201);
+  } catch (err) {
+    if (abs) fs.promises.unlink(abs).catch(() => undefined);
+    next(err);
+  }
 }
 
 async function trackPath(companyId: string, trackId: unknown): Promise<string> {

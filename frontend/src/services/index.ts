@@ -1,5 +1,5 @@
 import api from './api';
-import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig, AiStyleConfig, AiScheduleConfig, AiTokenSaverConfig, AiTokenSaverStats, MusicTrack } from '../types';
+import { Post, Message, Channel, Contact, Label, AnalyticsOverview, PaginatedResponse, ApiResponse, AiAgent, AiProvider, AiProviderInfo, AiKnowledge, AiKnowledgeMedia, AiMedia, AiMediaTrigger, AiTestResponseResult, AiFollowUpConfig, AiRoutingConfig, LeadSource, AiEvaluation, AiAgentVersion, AiReplyItem, AiReplyFilter, AiReviewPayload, AiReviewVerdict, AiReplyContextMessage, AiLearningSuggestion, AiLearningStatus, AiOrchestrationConfig, AiStyleConfig, AiScheduleConfig, AiTokenSaverConfig, AiTokenSaverStats, MusicTrack, CatalogTrack } from '../types';
 
 export const messageService = {
   list: (conversationId: string, page = 1, limit = 50) =>
@@ -91,6 +91,12 @@ export const musicService = {
     return api.post<ApiResponse<MusicTrack>>('/posts/music', fd).then(r => r.data.data);
   },
   delete: (id: string) => api.delete(`/posts/music/${id}`),
+  /** Rekomendasi: tren (tanpa parameter), per genre/mood (`tag`), atau pencarian (`q`). */
+  catalog: (params: { q?: string; tag?: string; page?: number } = {}) =>
+    api.get<ApiResponse<{ configured: boolean; tracks: CatalogTrack[] }>>('/posts/music/catalog', { params }).then(r => r.data.data),
+  /** Simpan lagu katalog ke perpustakaan company → MusicTrack siap dipakai. */
+  importCatalog: (id: string) =>
+    api.post<ApiResponse<MusicTrack>>('/posts/music/catalog/import', { id }, { timeout: 2 * 60_000 }).then(r => r.data.data),
 };
 
 export const whatsappUnofficialService = {
