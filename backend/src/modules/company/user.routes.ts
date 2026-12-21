@@ -27,7 +27,7 @@ router.post('/', authorize('OWNER', 'ADMIN'), async (req: AuthRequest, res: Resp
         name: req.body.name,
         email: req.body.email,
         password: hashedPassword,
-        role: req.body.role || 'AGENT',
+        role: req.user!.role === 'OWNER' && ['OWNER', 'ADMIN', 'AGENT'].includes(req.body.role) ? req.body.role : req.body.role === 'ADMIN' ? 'ADMIN' : 'AGENT',
       },
       select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
     });
@@ -37,11 +37,21 @@ router.post('/', authorize('OWNER', 'ADMIN'), async (req: AuthRequest, res: Resp
 
 router.put('/:id', authorize('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { password, ...rest } = req.body;
-    const data: any = { ...rest };
-    if (password) data.password = await bcrypt.hash(password, 12);
+    const target = await prisma.user.findFirst({ where: { id: req.params.id, companyId: req.user!.companyId }, select: { id: true, role: true } });
+    if (!target) return res.status(404).json({ success: false, message: 'User tidak ditemukan' });
+    const isOwner = req.user!.role === 'OWNER';
+    // ADMIN tidak boleh mengubah OWNER, dan hanya OWNER yang boleh mengubah role / menjadikan OWNER.
+    if (!isOwner && (target.role === 'OWNER' || req.body.role !== undefined)) {
+      return res.status(403).json({ success: false, message: 'Hanya Owner yang dapat mengubah role' });
+    }
+    if (req.body.role !== undefined && !['OWNER', 'ADMIN', 'AGENT'].includes(req.body.role)) {
+      return res.status(400).json({ success: false, message: 'Role tidak valid' });
+    }
+    const data: any = {};
+    for (const k of ['name', 'email', 'avatar', 'isActive', 'role']) if (req.body[k] !== undefined) data[k] = req.body[k];
+    if (req.body.password) data.password = await bcrypt.hash(req.body.password, 12);
     const user = await prisma.user.update({
-      where: { id: req.params.id },
+      where: { id: target.id },
       data,
       select: { id: true, name: true, email: true, role: true, isActive: true },
     });
@@ -51,7 +61,8 @@ router.put('/:id', authorize('OWNER', 'ADMIN'), async (req: AuthRequest, res: Re
 
 router.delete('/:id', authorize('OWNER'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    await prisma.user.delete({ where: { id: req.params.id } });
+    const { count } = await prisma.user.deleteMany({ where: { id: req.params.id, companyId: req.user!.companyId } });
+    if (!count) return res.status(404).json({ success: false, message: 'User tidak ditemukan' });
     success(res, null, 'User deleted');
   } catch (err) { next(err); }
 });

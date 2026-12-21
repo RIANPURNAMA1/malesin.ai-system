@@ -30,9 +30,9 @@ export class ChannelService {
     });
   }
 
-  async findAll(companyId: string) {
+  async findAll(companyId: string, ownerUserId?: string) {
     const channels = await prisma.channel.findMany({
-      where: { companyId },
+      where: { companyId, ...(ownerUserId ? { metadata: { path: '$.ownerUserId', equals: ownerUserId } } : {}) },
       select: {
         id: true, name: true, type: true, isActive: true,
         wabaId: true, phoneNumberId: true, verifyToken: true,
@@ -44,9 +44,9 @@ export class ChannelService {
     return channels;
   }
 
-  async findById(companyId: string, channelId: string) {
+  async findById(companyId: string, channelId: string, ownerUserId?: string) {
     const channel = await prisma.channel.findFirst({
-      where: { id: channelId, companyId },
+      where: { id: channelId, companyId, ...(ownerUserId ? { metadata: { path: '$.ownerUserId', equals: ownerUserId } } : {}) },
     });
     if (!channel) throw createError('Channel not found', 404);
     return channel;

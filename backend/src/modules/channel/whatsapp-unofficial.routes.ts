@@ -10,6 +10,10 @@ const router = Router();
 
 router.use(authenticate);
 
+/** Agent hanya boleh mengelola kanal WhatsApp yang dia hubungkan sendiri. */
+const ownOnly = (req: AuthRequest) =>
+  req.user!.role === 'AGENT' ? { metadata: { path: '$.ownerUserId', equals: req.user!.userId } } : {};
+
 function parseSession(sessionData: string | null): Record<string, unknown> | null {
   if (!sessionData) return null;
   try { return JSON.parse(sessionData) as Record<string, unknown>; } catch { return null; }
@@ -31,6 +35,8 @@ router.post('/init', async (req: AuthRequest, res: Response, next: NextFunction)
     const channel = await channelService.create(companyId, {
       name: channelName,
       type: 'WHATSAPP_UNOFFICIAL',
+      // Kanal yang dihubungkan agent menjadi miliknya: chat-nya hanya terlihat oleh agent itu (dan admin).
+      ...(req.user!.role === 'AGENT' ? { metadata: { ownerUserId: userId } } : {}),
     });
 
     const { qr } = await whatsAppUnofficialService.initQR(channel.id, companyId, userId);
@@ -44,7 +50,7 @@ router.get('/:channelId/status', async (req: AuthRequest, res: Response, next: N
     const companyId = req.user!.companyId;
     const userId = req.user!.userId;
     const channel = await prisma.channel.findFirst({
-      where: { id: req.params.channelId, companyId },
+      where: { id: req.params.channelId, companyId, ...ownOnly(req) },
       select: { id: true, sessionData: true },
     });
 
@@ -72,7 +78,7 @@ router.post('/:channelId/reconnect', async (req: AuthRequest, res: Response, nex
     const userId = req.user!.userId;
 
     const channel = await prisma.channel.findFirst({
-      where: { id: channelId, companyId },
+      where: { id: channelId, companyId, ...ownOnly(req) },
       select: { id: true },
     });
     if (!channel) {
@@ -88,7 +94,7 @@ router.post('/:channelId/logout', async (req: AuthRequest, res: Response, next: 
   try {
     const companyId = req.user!.companyId;
     const channel = await prisma.channel.findFirst({
-      where: { id: req.params.channelId, companyId },
+      where: { id: req.params.channelId, companyId, ...ownOnly(req) },
       select: { id: true },
     });
     if (!channel) {

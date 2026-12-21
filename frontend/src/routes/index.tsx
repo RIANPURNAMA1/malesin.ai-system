@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/auth.store';
-import AppLayout from '../layouts/AppLayout';
+import AppLayout, { canOpenPath } from '../layouts/AppLayout';
 import LoginPage from '../pages/LoginPage';
 import InboxPage from '../pages/InboxPage';
 import DashboardPage from '../pages/DashboardPage';
@@ -60,6 +60,14 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/** Agent hanya boleh membuka Chat, Connected Platforms, dan Profil; selain itu dialihkan ke Chat. */
+function RoleGate() {
+  const role = useAuthStore(s => s.user?.role);
+  const { pathname } = useLocation();
+  if (!canOpenPath(role, pathname)) return <Navigate to="/inbox" replace />;
+  return <Outlet />;
+}
+
 function RequireGuest({ children }: { children: React.ReactNode }) {
   const { user, accessToken } = useAuthStore();
   if (user && accessToken) return <Navigate to="/inbox" replace />;
@@ -80,6 +88,7 @@ export default function AppRouter() {
         {/* Pendaftaran ditutup: akun dibuat oleh admin di Settings → Team Members. */}
         <Route path="/register" element={<Navigate to="/login" replace />} />
         <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
+         <Route element={<RoleGate />}>
           <Route path="/inbox" element={<InboxPage />} />
           <Route path="/inbox/:conversationId" element={<InboxPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
@@ -103,6 +112,7 @@ export default function AppRouter() {
           <Route path="/broadcasts" element={<BroadcastsPage />} />
           <Route path="/schedule" element={<SchedulePage />} />
           <Route path="/flow" element={<FlowPage />} />
+         </Route>
         </Route>
         <Route path="/privacy" element={<LegalPage />} />
         <Route path="/terms" element={<LegalPage />} />

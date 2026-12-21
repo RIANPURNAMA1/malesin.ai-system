@@ -8,7 +8,7 @@ export class ConversationService {
     page?: number; limit?: number; labelId?: string; agentId?: string;
     /** AI | HUMAN | WAITING (belum dibalas siapa pun). */
     handledBy?: string;
-  }) {
+  }, scope?: Prisma.ConversationWhereInput) {
     const { status, channelId, search, page = 1, limit = 20, labelId, agentId, handledBy } = query;
     const skip = (page - 1) * limit;
 
@@ -36,6 +36,7 @@ export class ConversationService {
 
     const where: Prisma.ConversationWhereInput = {
       companyId,
+      ...(scope ? { AND: [scope] } : {}),
       ...(newsletterContacts.length && { contactId: { notIn: newsletterContacts.map(c => c.id) } }),
       ...(hiddenChannelIds.length && { channelId: { notIn: hiddenChannelIds } }),
       ...(status && { status: status as any }),

@@ -1,3 +1,4 @@
+import { useAuthStore } from '../store/auth.store';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -54,6 +55,9 @@ export default function ChannelsPage() {
   const navigate = useNavigate();
   const socket = useSocketStore(s => s.socket);
   const qc = useQueryClient();
+  // Agent hanya boleh menghubungkan WhatsApp (perangkat sendiri); pengelolaan kanal lain khusus admin.
+  const isAgent = useAuthStore(st => st.user?.role) === 'AGENT';
+  const openAdd = () => (isAgent ? setShowWhatsAppUnofficialModal(true) : setShowModal(true));
   const [platform, setPlatform] = useState<string>('ALL');
   const [mode, setMode] = useState<string>('ALL');
   const [search, setSearch] = useState('');
@@ -195,7 +199,7 @@ export default function ChannelsPage() {
               className="h-11 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-900 placeholder-gray-400 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20"
             />
           </div>
-          <button onClick={() => setShowModal(true)} className="gradient-btn h-11 flex-shrink-0 px-5 text-sm">
+          <button onClick={openAdd} className="gradient-btn h-11 flex-shrink-0 px-5 text-sm">
             <Plus className="h-4 w-4" />
             Tambah kanal
           </button>
@@ -245,7 +249,7 @@ export default function ChannelsPage() {
               </div>
               <p className="text-lg font-semibold text-gray-900">Belum ada kanal</p>
               <p className="mb-6 mt-1 text-sm text-gray-500">Tambahkan kanal pertama Anda untuk mulai mengelola percakapan</p>
-              <button onClick={() => setShowModal(true)} className="gradient-btn px-5 py-2.5 text-sm">
+              <button onClick={openAdd} className="gradient-btn px-5 py-2.5 text-sm">
                 <Plus className="h-4 w-4" />
                 Tambah kanal
               </button>
@@ -299,13 +303,13 @@ export default function ChannelsPage() {
                       <div className="flex flex-shrink-0 items-center gap-2">
                         {ch.type === 'WHATSAPP_UNOFFICIAL' ? (
                           <>
-                            <button
+                            {!isAgent && (<button
                               onClick={() => setMigrateChannel(ch)}
                               className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 transition hover:bg-gray-50"
                               title="Pindahkan chat, kontak, dan riwayat ke WhatsApp Business"
                             >
                               Pindahkan data
-                            </button>
+                            </button>)}
                             <button
                               onClick={() => setReconnectChannel({ id: ch.id, name: ch.name })}
                               className={ICON_BTN}
@@ -321,13 +325,13 @@ export default function ChannelsPage() {
                             >
                               <LogOut className="h-4 w-4" />
                             </button>
-                            <button
+                            {!isAgent && (<button
                               onClick={() => setDeleteChannel({ id: ch.id, name: ch.name })}
                               className={`${ICON_BTN} hover:text-danger`}
                               title="Hapus perangkat"
                             >
                               <Trash2 className="h-4 w-4" />
-                            </button>
+                            </button>)}
                           </>
                         ) : (
                           <>
@@ -361,13 +365,13 @@ export default function ChannelsPage() {
                             </button>
                           </>
                         )}
-                        <button
+                        {!isAgent && (<button
                           onClick={() => setSettingsChannel(ch)}
                           className="inline-flex items-center gap-1.5 px-2 py-2 text-sm font-semibold text-primary transition hover:text-primary-dark"
                         >
                           <SettingsIcon className="h-4 w-4" />
                           Pengaturan kanal
-                        </button>
+                        </button>)}
                       </div>
                     </div>
 

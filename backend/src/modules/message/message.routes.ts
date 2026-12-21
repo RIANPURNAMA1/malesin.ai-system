@@ -3,11 +3,12 @@ import { MessageService } from './message.service';
 import { success, paginate } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
 import { authenticate } from '../../middlewares/auth.middleware';
+import { requireConversationAccess } from '../conversation/conversation-access';
 
 const messageService = new MessageService();
 const router = Router({ mergeParams: true });
 
-router.use(authenticate);
+router.use(authenticate, requireConversationAccess);
 
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {

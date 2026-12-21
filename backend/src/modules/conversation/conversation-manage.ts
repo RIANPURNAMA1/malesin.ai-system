@@ -5,6 +5,7 @@ import { authorize } from '../../middlewares/auth.middleware';
 import { createError } from '../../middlewares/error.middleware';
 import { success } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
+import { agentScope } from './conversation-access';
 import { ConversationService } from './conversation.service';
 
 /**
@@ -22,7 +23,7 @@ const sec = (a?: Date | null, b?: Date | null) => (a && b ? Math.max(0, Math.rou
 
 function buildWhere(v: Viewer, q: Query): Prisma.ConversationWhereInput {
   const and: Prisma.ConversationWhereInput[] = [{ companyId: v.companyId }];
-  if (v.role === 'AGENT') and.push({ assignments: { some: { userId: v.userId, unassignedAt: null } } });
+  if (v.role === 'AGENT') and.push(agentScope(v.userId));
   if (q.status) and.push({ status: q.status as Prisma.EnumConversationStatusFilter['equals'] });
   if (q.channelId) and.push({ channelId: q.channelId });
   if (q.labelId) and.push({ labels: { some: { labelId: q.labelId } } });

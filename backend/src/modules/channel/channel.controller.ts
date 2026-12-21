@@ -15,14 +15,14 @@ export class ChannelController {
 
   async findAll(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const data = await channelService.findAll(req.user!.companyId);
+      const data = await channelService.findAll(req.user!.companyId, req.user!.role === 'AGENT' ? req.user!.userId : undefined);
       success(res, data);
     } catch (err) { next(err); }
   }
 
   async findById(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const data = await channelService.findById(req.user!.companyId, req.params.id);
+      const data = await channelService.findById(req.user!.companyId, req.params.id, req.user!.role === 'AGENT' ? req.user!.userId : undefined);
       success(res, data);
     } catch (err) { next(err); }
   }

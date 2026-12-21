@@ -3,6 +3,7 @@ import { ConversationService } from './conversation.service';
 import { success, paginate } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
 import { setAiPaused } from '../ai-agent/ai-takeover';
+import { agentScope, isStaff } from './conversation-access';
 
 const conversationService = new ConversationService();
 
@@ -11,7 +12,8 @@ export class ConversationController {
     try {
       const { conversations, total, page, limit } = await conversationService.findAll(
         req.user!.companyId,
-        { ...req.query, page: Number(req.query.page) || 1, limit: Number(req.query.limit) || 20 }
+        { ...req.query, page: Number(req.query.page) || 1, limit: Number(req.query.limit) || 20 },
+        isStaff(req.user!.role) ? undefined : agentScope(req.user!.userId),
       );
       paginate(res, conversations, total, page, limit);
     } catch (err) { next(err); }

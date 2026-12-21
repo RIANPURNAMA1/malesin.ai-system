@@ -33,7 +33,10 @@ const navGroups = [
   ],
 ];
 
-const navItems = navGroups.flat();
+/** Halaman yang boleh dibuka role AGENT (chat miliknya + hubungkan WhatsApp + profil). */
+export const AGENT_PATHS = ['/inbox', '/channels', '/profile'];
+export const canOpenPath = (role: string | undefined, path: string) =>
+  role !== 'AGENT' || AGENT_PATHS.some(p => path === p || path.startsWith(`${p}/`));
 
 /** Label rail: tersembunyi saat sidebar ciut, muncul halus saat di-hover. */
 const LABEL_CLS =
@@ -64,6 +67,10 @@ const headerNavItems = [
 export default function AppLayout() {
   useSocket();
   const { user, logout } = useAuthStore();
+  const isAgent = user?.role === 'AGENT';
+  const groups = navGroups.map(g => g.filter(i => canOpenPath(user?.role, i.to))).filter(g => g.length);
+  const navItems = groups.flat();
+  const headerItems = headerNavItems.filter(i => canOpenPath(user?.role, i.to));
   const { connected } = useSocketStore();
   const { canInstall, install } = usePwaInstall();
   const unreadChats = useNotificationStore(s => s.items.some(i => !i.read && i.type === 'NEW_MESSAGE'));
@@ -100,7 +107,7 @@ export default function AppLayout() {
           </NavLink>
 
           <nav className="flex w-full flex-1 flex-col overflow-y-auto overflow-x-hidden px-2 scrollbar-none">
-            {navGroups.map((group, gi) => (
+            {groups.map((group, gi) => (
               <div key={gi} className="flex w-full flex-col gap-1">
                 {gi > 0 && (
                   <div className="my-2 h-px w-full bg-gray-300/70 transition-colors duration-300 group-hover:bg-gray-300" />
@@ -128,6 +135,7 @@ export default function AppLayout() {
 
           {/* Bawah: pengaturan + status koneksi */}
           <div className="flex w-full flex-col gap-1 px-2 pt-2">
+            {!isAgent && (
             <NavLink to="/settings" aria-label="Settings" className={({ isActive }) => railItemCls(isActive)}>
               {({ isActive }) => (
                 <>
@@ -140,6 +148,7 @@ export default function AppLayout() {
                 </>
               )}
             </NavLink>
+            )}
             <div className="flex h-8 items-center" title={connected ? "Connected" : "Disconnected"}>
               <span className="flex w-10 flex-shrink-0 justify-center">
                 <span className={`h-2 w-2 rounded-full ${connected ? "animate-pulse-dot bg-success" : "bg-danger"}`} />
@@ -164,7 +173,7 @@ export default function AppLayout() {
             </button>
 
             <nav className="scrollbar-none flex min-w-0 items-end gap-1 overflow-x-auto">
-              {headerNavItems.map(({ to, icon: Icon, label }) => {
+              {headerItems.map(({ to, icon: Icon, label }) => {
                 // Menu CRM juga aktif di halaman Pipeline.
                 const isActive = location.pathname.startsWith(to) || (to === '/contacts' && location.pathname.startsWith('/pipeline'));
                 return (
@@ -309,6 +318,7 @@ export default function AppLayout() {
               ))}
             </nav>
 
+            {!isAgent && (
             <div className="border-t border-gray-100 px-3 py-3">
               <NavLink
                 to="/settings"
@@ -323,6 +333,7 @@ export default function AppLayout() {
                 <span>Settings</span>
               </NavLink>
             </div>
+            )}
 
             <div className="space-y-2 border-t border-gray-100 p-3">
               <div className="flex items-center gap-3 px-3 py-2">

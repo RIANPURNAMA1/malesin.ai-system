@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { ConversationController } from './conversation.controller';
-import { authenticate } from '../../middlewares/auth.middleware';
+import { authenticate, authorize } from '../../middlewares/auth.middleware';
+import { requireConversationAccess } from './conversation-access';
 import manageRoutes from './conversation-manage';
 import { setConversationAgent } from '../ai-agent/ai-orchestration';
 import { success } from '../../utils/response';
@@ -13,9 +14,10 @@ router.use(authenticate);
 router.get('/', ctrl.findAll.bind(ctrl));
 // Halaman Conversations (supervisor) — harus sebelum '/:id'.
 router.use('/manage', manageRoutes);
+router.use('/:id', requireConversationAccess);
 router.get('/:id', ctrl.findById.bind(ctrl));
 router.patch('/:id/status', ctrl.updateStatus.bind(ctrl));
-router.post('/:id/assign', ctrl.assignAgent.bind(ctrl));
+router.post('/:id/assign', authorize('OWNER', 'ADMIN'), ctrl.assignAgent.bind(ctrl));
 router.post('/:id/ai', ctrl.setAiPaused.bind(ctrl));
 // Ganti AI agent yang menangani percakapan. Body: { agentId: string | null } (null = agent utama kanal).
 router.post('/:id/ai-agent', (req: AuthRequest, res, next) => {
