@@ -5,8 +5,9 @@ import {
   BroadcastSettings, Eligibility, classifyContact, consentOf, normalizeSettings,
   normalizePhone, isValidPhone, validateContent, withConsent,
 } from './broadcast.policy';
+import { MAX_NUMBERS, parseNumberList } from './broadcast.numbers';
 import * as zernio from '../channel/zernio.client';
-import { BroadcastTemplate, TemplateSelection, parseTemplate, renderTemplate } from './broadcast.template';
+import { BroadcastTemplate, TemplateSelection, parseTemplate, renderTemplate, NewTemplate, buildTemplate } from './broadcast.template';
 
 export interface AudienceFilter {
   /** Hanya kontak yang pernah chat di kanal pengirim (disarankan untuk WA Unofficial). */
@@ -15,6 +16,13 @@ export interface AudienceFilter {
   sourceChannel?: string;
   /** Hanya kontak dengan percakapan aktif dalam N hari terakhir. */
   activeWithinDays?: number;
+  /** Sumber persetujuan & kategori yang dicatat saat impor / opt-in. */
+  consentSource?: string;
+  consentCategory?: string;
+  /** Diisi = kirim hanya ke daftar "nomor,nama" ini; filter kontak lain diabaikan. */
+  numbers?: string;
+  /** Pembuat campaign menyatakan nomor di daftar sudah memberi izin. */
+  consented?: boolean;
 }
 
 export interface CreateBroadcastDto {
@@ -67,10 +75,15 @@ class BroadcastService {
     return channel;
   }
 
-  private async officialTemplates(companyId: string, channelId: string): Promise<BroadcastTemplate[]> {
+  private async officialAccount(companyId: string, channelId: string): Promise<string> {
     const channel = await this.assertChannel(companyId, channelId);
     const accountId = channel.type === 'WHATSAPP' ? zernio.zernioMeta(channel.metadata)?.zernioAccountId : undefined;
     if (!accountId) throw createError('Template hanya tersedia untuk kanal WhatsApp resmi', 400);
+    return accountId;
+  }
+
+  private async officialTemplates(companyId: string, channelId: string): Promise<BroadcastTemplate[]> {
+    const accountId = await this.officialAccount(companyId, channelId);
     const raw = await zernio.listTemplates(accountId).catch(err => {
       throw createError(`Gagal mengambil template: ${err?.response?.data?.error ?? err.message}`, 502);
     });
@@ -81,13 +94,16 @@ class BroadcastService {
     return this.officialTemplates(companyId, channelId);
   }
 
-  /**
-   * Hitung audiens + kelayakan tiap kontak (Eligible / Review / Suppressed).
-   * Dipakai preview di UI dan saat campaign dibuat (snapshot penerima).
-   */
-  async evaluateAudience(companyId: string, channelId: string, audience: AudienceFilter = {}, settingsRaw?: unknown, message = '', isTemplate = false) {
-    const channel = await this.assertChannel(companyId, channelId);
-    const settings = normalizeSettings(settingsRaw);
+  async createTemplate(companyId: string, channelId: string, dto: NewTemplate) {
+    const accountId = await this.officialAccount(companyId, channelId);
+    const built = buildTemplate(dto);
+    if (built.error !== undefined) throw createError(built.error, 400);
+    return zernio.createTemplate(accountId, built.payload).catch(err => {
+      throw createError(`Template ditolak: ${err?.response?.data?.error ?? err.message}`, 502);
+    });
+  }
+
+  private async filteredContacts(companyId: string, channelId: string, audience: AudienceFilter) {
     const convFilter: Prisma.ConversationWhereInput = {
       ...(audience.channelContactsOnly ? { channelId } : {}),
       ...(audience.labelIds?.length ? { labels: { some: { labelId: { in: audience.labelIds } } } } : {}),
@@ -104,6 +120,72 @@ class BroadcastService {
       orderBy: { name: 'asc' },
       take: 20000,
     });
+    const { consentSource, consentCategory } = audience;
+    if (!consentSource && !consentCategory) return contacts;
+    return contacts.filter(c => {
+      const consent = consentOf(c.metadata);
+      return (!consentSource || consent.source === consentSource) && (!consentCategory || consent.category === consentCategory);
+    });
+  }
+
+  /** Pilihan filter audiens: sumber & kategori izin yang pernah dicatat, berikut jumlah kontaknya. */
+  async consentSegments(companyId: string) {
+    const rows = await prisma.contact.findMany({ where: { companyId, phone: { not: null } }, select: { metadata: true } });
+    const sources: Record<string, number> = {};
+    const categories: Record<string, number> = {};
+    for (const r of rows) {
+      const { source, category } = consentOf(r.metadata);
+      if (source) sources[source] = (sources[source] ?? 0) + 1;
+      if (category) categories[category] = (categories[category] ?? 0) + 1;
+    }
+    return { sources, categories };
+  }
+
+  /**
+   * Kontak untuk daftar nomor. Nomor yang belum ada diberi id sementara `new:` dan baru
+   * disimpan saat campaign dibuat. Opt-out / blacklist yang tercatat tidak ditimpa.
+   */
+  private async listContacts(companyId: string, entries: Map<string, string>, consented: boolean) {
+    const existing = await prisma.contact.findMany({
+      where: { companyId, phone: { in: [...entries.keys()] } },
+      select: { id: true, name: true, phone: true, metadata: true },
+    });
+    const byPhone = new Map(existing.map(c => [c.phone!, c]));
+    return [...entries].map(([phone, name]) => {
+      const c = byPhone.get(phone) ?? { id: `new:${phone}`, name, phone, metadata: {} as Prisma.JsonValue };
+      const status = consentOf(c.metadata).status;
+      if (!consented || (status && status !== 'UNKNOWN')) return c;
+      const metadata = withConsent(c.metadata, {
+        status: 'OPTED_IN', source: 'Daftar nomor broadcast', category: 'Marketing', consentAt: new Date().toISOString(),
+      }) as Prisma.JsonValue;
+      return { ...c, metadata };
+    });
+  }
+
+  /** Simpan kontak baru & izin dari daftar nomor, lalu kembalikan target dengan id asli. */
+  private async saveListTargets<T extends { id: string; name: string; phone: string | null; metadata: unknown }>(companyId: string, targets: T[]) {
+    const fresh = targets.filter(t => t.id.startsWith('new:'));
+    await prisma.contact.createMany({
+      data: fresh.map(t => ({ companyId, phone: t.phone!, name: t.name, sourceChannel: 'IMPORT', metadata: t.metadata as Prisma.InputJsonValue })),
+      skipDuplicates: true,
+    });
+    await prisma.$transaction(targets.filter(t => !t.id.startsWith('new:')).map(t =>
+      prisma.contact.update({ where: { id: t.id }, data: { metadata: t.metadata as Prisma.InputJsonValue } })));
+    const saved = await prisma.contact.findMany({ where: { companyId, phone: { in: fresh.map(t => t.phone!) } }, select: { id: true, phone: true } });
+    const ids = new Map(saved.map(c => [c.phone, c.id]));
+    return targets.map(t => (t.id.startsWith('new:') ? { ...t, id: ids.get(t.phone)! } : t));
+  }
+
+  /**
+   * Hitung audiens + kelayakan tiap kontak (Eligible / Review / Suppressed).
+   * Dipakai preview di UI dan saat campaign dibuat (snapshot penerima).
+   */
+  async evaluateAudience(companyId: string, channelId: string, audience: AudienceFilter = {}, settingsRaw?: unknown, message = '', isTemplate = false) {
+    const channel = await this.assertChannel(companyId, channelId);
+    const settings = normalizeSettings(settingsRaw);
+    const list = audience.numbers !== undefined ? parseNumberList(audience.numbers) : null;
+    if (list && list.total > MAX_NUMBERS) throw createError(`Maksimal ${MAX_NUMBERS} nomor per campaign`, 400);
+    const contacts = list ? await this.listContacts(companyId, list.entries, !!audience.consented) : await this.filteredContacts(companyId, channelId, audience);
     const ids = contacts.map(c => c.id);
 
     // Duplicate protection: pesan identik yang sudah terkirim dalam 7 hari.
@@ -147,6 +229,8 @@ class BroadcastService {
     const count = (s: Eligibility) => evaluated.filter(e => e.status === s).length;
     const reasons: Record<string, number> = {};
     evaluated.filter(e => e.status !== 'ELIGIBLE').forEach(e => { reasons[e.reason] = (reasons[e.reason] ?? 0) + 1; });
+    if (list?.invalid) reasons['Baris tidak valid'] = list.invalid;
+    if (list?.duplicates) reasons['Nomor ganda di daftar'] = list.duplicates;
 
     return {
       channel,
@@ -185,7 +269,7 @@ class BroadcastService {
     if (dto.template) {
       // Isi pesan diambil dari template di server, bukan dari kiriman klien.
       const found = (await this.officialTemplates(companyId, dto.channelId))
-        .find(t => t.name === dto.template!.name && t.language === dto.template!.language);
+        .find(t => t.name === dto.template!.name && t.language === dto.template!.language && t.status === 'APPROVED');
       if (!found) throw createError('Template tidak ditemukan atau belum disetujui', 400);
       const params = (dto.template.params ?? []).map(p => String(p).replace(/\s+/g, ' ').trim());
       if (params.length !== found.slots.length || params.some(p => !p)) throw createError('Semua variabel template wajib diisi', 400);
@@ -196,11 +280,14 @@ class BroadcastService {
       if (errors.length) throw createError(errors.join(', '), 400);
     }
     const { evaluated, settings } = await this.evaluateAudience(companyId, dto.channelId, dto.audience, dto.settings, message, !!template);
-    const targets = evaluated.filter(e => e.status === 'ELIGIBLE' || (!settings.requireOptIn && e.status === 'REVIEW'));
+    let targets = evaluated.filter(e => e.status === 'ELIGIBLE' || (!settings.requireOptIn && e.status === 'REVIEW'));
     if (!targets.length) throw createError('Tidak ada kontak yang layak menerima campaign ini', 400);
 
     const scheduledAt = dto.scheduledAt ? new Date(dto.scheduledAt) : new Date();
     if (Number.isNaN(scheduledAt.getTime())) throw createError('Jadwal tidak valid', 400);
+
+    if (dto.audience?.numbers !== undefined) targets = await this.saveListTargets(companyId, targets);
+    const audience = dto.audience?.numbers !== undefined ? { source: 'list' } : dto.audience ?? {};
 
     return prisma.$transaction(async tx => {
       const broadcast = await tx.broadcast.create({
@@ -213,7 +300,7 @@ class BroadcastService {
           mediaUrl: template ? null : dto.mediaUrl?.trim() || null,
           ...(template ? { template: template as unknown as Prisma.InputJsonValue } : {}),
           status: dto.draft ? 'DRAFT' : 'SCHEDULED',
-          audience: (dto.audience ?? {}) as Prisma.InputJsonValue,
+          audience: audience as Prisma.InputJsonValue,
           settings: settings as unknown as Prisma.InputJsonValue,
           scheduledAt,
           totalRecipients: targets.length,

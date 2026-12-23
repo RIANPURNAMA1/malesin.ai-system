@@ -42,6 +42,8 @@ router.get('/', h(async (req, res) => {
   const list = await broadcastService.list(req.user!.companyId);
   success(res, list.map(b => ({ ...b, waitingReason: waitingReason.get(b.id) ?? null })));
 }));
+router.post('/templates', admin, h(async (req, res) => success(res, await broadcastService.createTemplate(req.user!.companyId, String(req.body.channelId ?? ''), req.body), 'Template diajukan', 201)));
+router.get('/segments', admin, h(async (req, res) => success(res, await broadcastService.consentSegments(req.user!.companyId))));
 router.post('/preview', admin, h(async (req, res) => success(res, await broadcastService.preview(req.user!.companyId, req.body))));
 router.post('/', admin, h(async (req, res) => {
   success(res, await broadcastService.create(req.user!.companyId, req.user!.userId, req.body), 'Campaign dibuat', 201);

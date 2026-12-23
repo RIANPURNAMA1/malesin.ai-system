@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X, ShieldCheck, Users, MessageSquareText, CalendarClock, ImagePlus, Loader2, AlertTriangle, ChevronLeft, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { channelService, labelService, knowledgeFileService } from '../../services/index';
+import TemplateCreator from './TemplateCreator';
 import { broadcastApi, BroadcastSettings, CampaignPayload, AudienceFilter, PreviewResult, WaTemplate, errMsg } from './api';
 
 const INPUT = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20';
@@ -81,6 +82,12 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<'free' | 'template'>('free');
   const [templateKey, setTemplateKey] = useState('');
   const [params, setParams] = useState<string[]>([]);
+  const [makingTemplate, setMakingTemplate] = useState(false);
+  const [source, setSource] = useState<'contacts' | 'list'>('contacts');
+  const [numbers, setNumbers] = useState('');
+  const [consented, setConsented] = useState(false);
+  const listMode = source === 'list';
+  const { data: segments } = useQuery({ queryKey: ['broadcast-segments'], queryFn: broadcastApi.segments, staleTime: 0 });
   const fileRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
@@ -90,21 +97,24 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
   const set = <K extends keyof BroadcastSettings>(k: K, v: BroadcastSettings[K]) => setSettings(s => (s ? { ...s, [k]: v } : s));
   const channel = waChannels.find(c => c.id === channelId);
 
-  const isTemplate = mode === 'template' && channel?.type === 'WHATSAPP';
+  // Nomor dari daftar belum tentu pernah chat: kanal resmi wajib template.
+  const isTemplate = (mode === 'template' || listMode) && channel?.type === 'WHATSAPP';
   const templates = useQuery({
     queryKey: ['wa-templates', channelId], queryFn: () => broadcastApi.templates(channelId),
     enabled: isTemplate, retry: false,
   });
-  const template = isTemplate ? templates.data?.find(t => `${t.name}|${t.language}` === templateKey) : undefined;
+  const approved = templates.data?.filter(t => t.status === 'APPROVED') ?? [];
+  const unapproved = templates.data?.filter(t => t.status !== 'APPROVED') ?? [];
+  const template = isTemplate ? approved.find(t => `${t.name}|${t.language}` === templateKey) : undefined;
   const paramsFilled = !!template && template.slots.every((_, i) => params[i]?.trim());
   const content = isTemplate ? (template ? fillTemplate(template, params) : '') : message;
 
   const payload = useMemo<CampaignPayload | null>(() => settings && channelId ? {
-    name, channelId, message: content, mediaUrl: isTemplate ? null : mediaUrl, audience, settings,
+    name, channelId, message: content, mediaUrl: isTemplate ? null : mediaUrl, audience: listMode ? { numbers, consented } : audience, settings,
     template: template ? { name: template.name, language: template.language, params: template.slots.map((_, i) => params[i] ?? '') }
       : isTemplate ? { name: '', language: '', params: [] } : null,
     scheduledAt: scheduleMode === 'later' && scheduledAt ? new Date(scheduledAt).toISOString() : null,
-  } : null, [name, channelId, content, isTemplate, template, params, mediaUrl, audience, settings, scheduleMode, scheduledAt]);
+  } : null, [name, channelId, content, isTemplate, template, params, mediaUrl, listMode, numbers, consented, audience, settings, scheduleMode, scheduledAt]);
 
   // Preview audiens + validasi konten (debounce 500ms).
   useEffect(() => {
@@ -197,6 +207,47 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
               </Section>
 
               <Section icon={Users} title="Audiens">
+                <div className="flex gap-2">
+                  {(['contacts', 'list'] as const).map(v => (
+                    <button key={v} type="button" onClick={() => setSource(v)}
+                      className={`flex-1 rounded-lg border px-3 py-2 text-sm transition ${source === v ? 'border-primary bg-primary/5 font-medium text-primary' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+                      {v === 'contacts' ? 'Dari kontak' : 'Daftar nomor'}
+                    </button>
+                  ))}
+                </div>
+                {listMode ? (
+                  <>
+                    <label className="block text-xs font-medium text-gray-600">Satu nomor per baris, nama opsional
+                      <textarea value={numbers} onChange={e => setNumbers(e.target.value)} rows={7}
+                        placeholder={'628123456789,Budi\n08129876543'} className={`${INPUT} mt-1 resize-y font-mono`} />
+                    </label>
+                    <label className="block text-xs text-gray-500">Atau unggah file CSV/TXT:{' '}
+                      <input type="file" accept=".csv,.txt,text/csv,text/plain"
+                        onChange={e => { e.target.files?.[0]?.text().then(setNumbers); e.target.value = ''; }} />
+                    </label>
+                    <label className="flex cursor-pointer gap-2 text-sm text-gray-700">
+                      <input type="checkbox" checked={consented} onChange={e => setConsented(e.target.checked)} className="mt-0.5" />
+                      Nomor-nomor ini sudah setuju menerima pesan dari kami
+                    </label>
+                    <p className="text-xs text-gray-500">Nomor baru disimpan sebagai kontak “Impor” supaya balasan dan STOP tercatat. Maksimal 5.000 nomor.</p>
+                  </>
+                ) : (
+                  <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {([['consentSource', 'Sumber persetujuan', segments?.sources], ['consentCategory', 'Kategori', segments?.categories]] as const).map(([key, label, options]) => (
+                    <label key={key} className="text-xs font-medium text-gray-600">{label}
+                      <select
+                        value={audience[key] ?? ''}
+                        // Kontak impor belum pernah chat: matikan filter "pernah chat" supaya tidak kosong.
+                        onChange={e => setAudience(a => ({ ...a, [key]: e.target.value || undefined, ...(e.target.value ? { channelContactsOnly: false } : {}) }))}
+                        className={`${INPUT} mt-1`}
+                      >
+                        <option value="">Semua</option>
+                        {Object.entries(options ?? {}).map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
                 <Toggle
                   checked={!!audience.channelContactsOnly}
                   onChange={v => setAudience(a => ({ ...a, channelContactsOnly: v }))}
@@ -232,10 +283,12 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
                     </div>
                   </div>
                 </div>
+                  </>
+                )}
               </Section>
 
               <Section icon={MessageSquareText} title="Pesan">
-                {channel?.type === 'WHATSAPP' && (
+                {channel?.type === 'WHATSAPP' && !listMode && (
                   <div className="flex gap-2">
                     {(['free', 'template'] as const).map(m => (
                       <button key={m} type="button" onClick={() => setMode(m)}
@@ -249,14 +302,14 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
                   <>
                     {templates.isLoading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
                     {templates.isError && <p className="text-xs text-red-600">{errMsg(templates.error)}</p>}
-                    {templates.data && !templates.data.length && (
-                      <p className="text-xs text-gray-500">Belum ada template yang disetujui. Buat template di WhatsApp Manager (Meta), tunggu disetujui, lalu muat ulang.</p>
+                    {templates.data && !approved.length && (
+                      <p className="text-xs text-gray-500">Belum ada template yang disetujui.</p>
                     )}
-                    {!!templates.data?.length && (
+                    {!!approved.length && (
                       <label className="block text-xs font-medium text-gray-600">Template
                         <select value={template ? templateKey : ''} onChange={e => { setTemplateKey(e.target.value); setParams([]); }} className={`${INPUT} mt-1`}>
                           <option value="">Pilih template…</option>
-                          {templates.data.map(t => <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>{t.name} · {t.language} · {t.category}</option>)}
+                          {approved.map(t => <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>{t.name} · {t.language} · {t.category}</option>)}
                         </select>
                       </label>
                     )}
@@ -267,9 +320,24 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
                           className={`${INPUT} mt-1`} />
                       </label>
                     ))}
+                    {!!unapproved.length && (
+                      <ul className="space-y-1 text-xs text-gray-500">
+                        {unapproved.map(t => (
+                          <li key={`${t.name}|${t.language}`}>{t.name}: {t.status === 'PENDING' ? 'menunggu peninjauan Meta' : t.status === 'REJECTED' ? 'ditolak Meta' : t.status}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {!templates.isError && (makingTemplate ? (
+                      <TemplateCreator channelId={channelId} onClose={() => setMakingTemplate(false)} />
+                    ) : (
+                      <div className="flex gap-4 text-xs">
+                        <button type="button" onClick={() => setMakingTemplate(true)} className="font-medium text-primary hover:underline">+ Buat template</button>
+                        <button type="button" onClick={() => templates.refetch()} className="text-gray-500 hover:underline">Muat ulang status</button>
+                      </div>
+                    ))}
                     <p className="text-xs text-gray-500">
                       Meta menagih biaya per pesan template. Instruksi “Balas STOP” tidak ditambahkan otomatis, jadi cantumkan di template.
-                      Untuk menjangkau kontak yang belum pernah chat, matikan “Hanya kontak yang pernah chat di kanal ini”.
+                      {!listMode && ' Untuk menjangkau kontak yang belum pernah chat, matikan “Hanya kontak yang pernah chat di kanal ini”.'}
                     </p>
                   </>
                 ) : (

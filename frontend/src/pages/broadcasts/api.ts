@@ -27,12 +27,17 @@ export interface AudienceFilter {
   labelIds?: string[];
   sourceChannel?: string;
   activeWithinDays?: number;
+  consentSource?: string;
+  consentCategory?: string;
+  numbers?: string;
+  consented?: boolean;
 }
 
 export interface WaTemplate {
   name: string;
   language: string;
   category: string;
+  status: string;
   header: string;
   body: string;
   footer: string;
@@ -43,6 +48,16 @@ export interface TemplateSelection {
   name: string;
   language: string;
   params: string[];
+}
+
+export interface NewTemplate {
+  channelId: string;
+  name: string;
+  category: 'MARKETING' | 'UTILITY';
+  language: string;
+  body: string;
+  footer: string;
+  examples: string[];
 }
 
 export interface Broadcast {
@@ -117,6 +132,8 @@ const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then(r => r.data.data)
 export const broadcastApi = {
   defaults: () => data<BroadcastSettings>(api.get('/broadcasts/defaults')),
   templates: (channelId: string) => data<WaTemplate[]>(api.get('/broadcasts/templates', { params: { channelId } })),
+  createTemplate: (body: NewTemplate) => data<unknown>(api.post('/broadcasts/templates', body)),
+  segments: () => data<{ sources: Record<string, number>; categories: Record<string, number> }>(api.get('/broadcasts/segments')),
   list: () => data<Broadcast[]>(api.get('/broadcasts')),
   get: (id: string) => data<Broadcast>(api.get(`/broadcasts/${id}`)),
   preview: (p: CampaignPayload) => data<PreviewResult>(api.post('/broadcasts/preview', p)),

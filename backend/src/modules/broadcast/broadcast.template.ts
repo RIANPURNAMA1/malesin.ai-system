@@ -22,6 +22,8 @@ export interface BroadcastTemplate {
   name: string;
   language: string;
   category: string;
+  /** APPROVED, PENDING, atau REJECTED. */
+  status: string;
   header: string;
   body: string;
   footer: string;
@@ -64,6 +66,7 @@ export function parseTemplate(raw: RawTemplate): BroadcastTemplate | null {
     name: raw.name,
     language: raw.language,
     category: raw.category ?? '',
+    status: (raw.status ?? '').toUpperCase(),
     header: headerText,
     body,
     footer: find('FOOTER')?.text ?? '',
@@ -79,4 +82,43 @@ export function renderTemplate(t: BroadcastTemplate, params: string[]): string {
     return text.replace(VAR_RE, (_m, v: string) => values.get(v) ?? '');
   };
   return [fill(t.header), fill(t.body), t.footer].filter(Boolean).join('\n\n');
+}
+
+export interface NewTemplate {
+  name: string;
+  category: 'MARKETING' | 'UTILITY';
+  language: string;
+  body: string;
+  footer?: string;
+  /** Contoh isi tiap {{n}} (wajib untuk peninjauan Meta). */
+  examples?: string[];
+}
+
+/** Validasi aturan Meta lalu susun komponen. `error` terisi = jangan dikirim. */
+export function buildTemplate(dto: NewTemplate): { error: string } | { error?: undefined; payload: Record<string, unknown> } {
+  const name = String(dto.name ?? '').trim();
+  const body = String(dto.body ?? '').trim();
+  const footer = String(dto.footer ?? '').trim();
+  if (!/^[a-z][a-z0-9_]{0,511}$/.test(name)) return { error: 'Nama template: huruf kecil, angka, dan garis bawah; diawali huruf' };
+  if (!['MARKETING', 'UTILITY'].includes(dto.category)) return { error: 'Kategori tidak valid' };
+  if (!body || body.length > 1024) return { error: 'Isi template wajib diisi, maksimal 1024 karakter' };
+  if (footer.length > 60 || /\{\{/.test(footer)) return { error: 'Footer maksimal 60 karakter dan tanpa variabel' };
+
+  const vars = variables(body);
+  if (vars.some((v, i) => v !== String(i + 1))) return { error: 'Variabel harus berurutan: {{1}}, {{2}}, dan seterusnya' };
+  if (/^\{\{[^}]*\}\}|\{\{[^}]*\}\}$/.test(body)) return { error: 'Variabel tidak boleh di awal atau akhir teks' };
+  const examples = vars.map((_, i) => String(dto.examples?.[i] ?? '').trim());
+  if (examples.some(e => !e)) return { error: 'Isi contoh untuk setiap variabel' };
+
+  return {
+    payload: {
+      name,
+      category: dto.category,
+      language: dto.language || 'id',
+      components: [
+        { type: 'BODY', text: body, ...(examples.length ? { example: { body_text: [examples] } } : {}) },
+        ...(footer ? [{ type: 'FOOTER', text: footer }] : []),
+      ],
+    },
+  };
 }
