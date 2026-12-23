@@ -1,6 +1,8 @@
 import prisma from '../../config/database';
 import { createError } from '../../middlewares/error.middleware';
 import { Prisma } from '@prisma/client';
+import { syncDealOwner } from '../crm/deal-owner';
+import logger from '../../utils/logger';
 
 export class ConversationService {
   async findAll(companyId: string, query: {
@@ -116,10 +118,12 @@ export class ConversationService {
       where: { conversationId, unassignedAt: null },
       data: { unassignedAt: new Date() },
     });
-    return prisma.assignment.create({
+    const assignment = await prisma.assignment.create({
       data: { conversationId, userId },
       include: { user: { select: { id: true, name: true, avatar: true } } },
     });
+    await syncDealOwner(conversationId).catch(err => logger.warn('Gagal mengisi pemilik deal', err));
+    return assignment;
   }
 
   async addLabel(conversationId: string, labelId: string) {

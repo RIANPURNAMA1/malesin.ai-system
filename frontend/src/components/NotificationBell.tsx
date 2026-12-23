@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, MessageCircle, UserPlus, CheckCircle2, Megaphone, Sparkles, CheckCheck, Trash2, BellRing, AlertTriangle, ReceiptText } from 'lucide-react';
+import { Bell, MessageCircle, UserPlus, CheckCircle2, Megaphone, Sparkles, CheckCheck, Trash2, BellRing, AlertTriangle, ReceiptText, AlarmClock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useNotificationStore, notificationLink, NotificationItem } from '../store/notification.store';
 
@@ -11,6 +11,7 @@ const TYPE_META: Record<NotificationItem['type'], { icon: typeof Bell; cls: stri
   BROADCAST_PAUSED: { icon: Megaphone, cls: 'bg-amber-50 text-amber-600' },
   DEAL_SUGGESTION: { icon: Sparkles, cls: 'bg-violet-50 text-violet-600' },
   PAYMENT_PROOF: { icon: ReceiptText, cls: 'bg-emerald-50 text-emerald-600' },
+  DEAL_REMINDER: { icon: AlarmClock, cls: 'bg-amber-50 text-amber-600' },
   AI_REPLY_FAILED: { icon: AlertTriangle, cls: 'bg-red-50 text-red-600' },
 };
 

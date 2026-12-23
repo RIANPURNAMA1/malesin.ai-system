@@ -1,6 +1,7 @@
 import prisma from '../../config/database';
 import { getIO } from '../../sockets/socket.server';
 import logger from '../../utils/logger';
+import { syncDealOwner } from '../crm/deal-owner';
 
 /** Pengaturan routing per kanal, disimpan di `channel.metadata.routing`. */
 export interface RoutingSettings {
@@ -89,6 +90,7 @@ export async function autoAssign(conversationId: string, excludeUserId?: string)
 
   await prisma.assignment.updateMany({ where: { conversationId, unassignedAt: null }, data: { unassignedAt: new Date() } });
   await prisma.assignment.create({ data: { conversationId, userId: pick } });
+  await syncDealOwner(conversationId).catch(err => logger.warn('Gagal mengisi pemilik deal', err));
   return pick;
 }
 

@@ -23,6 +23,7 @@ export const DEFAULT_STAGES: StageInput[] = [
   { name: 'Batal', color: '#ef4444', kind: 'LOST', aiHint: 'Pelanggan menolak dengan jelas (tidak jadi, terlalu mahal, pilih yang lain) atau tidak merespons.' },
 ];
 
+const MAX_BULK = 200;
 const stagesOrder = { orderBy: { position: 'asc' as const } };
 
 export function emitDeal(companyId: string, dealId: string, pipelineId: string) {
@@ -60,7 +61,7 @@ export async function hasClosingSuggestion(dealId: string) {
 
 export async function changeStage(
   deal: Deal, stage: PipelineStage, actor: Actor,
-  opts: { userId?: string; message?: string; lostReason?: string; metadata?: Record<string, unknown>; lockAi?: boolean } = {}
+  opts: { userId?: string; message?: string; lostReason?: string; metadata?: Record<string, unknown>; lockAi?: boolean; silent?: boolean } = {}
 ) {
   if (stage.id === deal.stageId) return deal;
   if (stage.pipelineId !== deal.pipelineId) throw createError('Tahap bukan milik pipeline deal ini', 400);
@@ -89,18 +90,18 @@ export async function changeStage(
       },
     }),
   ]);
-  emitDeal(deal.companyId, deal.id, deal.pipelineId);
+  if (!opts.silent) emitDeal(deal.companyId, deal.id, deal.pipelineId);
   return updated;
 }
 
-function dealScope(v: Viewer): Prisma.DealWhereInput {
+export function dealScope(v: Viewer): Prisma.DealWhereInput {
   // Agent hanya melihat deal miliknya + yang belum punya pemilik.
   return v.role === 'AGENT'
     ? { companyId: v.companyId, OR: [{ ownerId: v.userId }, { ownerId: null }] }
     : { companyId: v.companyId };
 }
 
-async function ownedDeal(v: Viewer, id: string) {
+export async function ownedDeal(v: Viewer, id: string) {
   const deal = await prisma.deal.findFirst({ where: { AND: [dealScope(v), { id }] } });
   if (!deal) throw createError('Deal tidak ditemukan', 404);
   return deal;
@@ -218,6 +219,7 @@ export const pipelineService = {
       include: {
         contact: { select: { id: true, name: true, phone: true, sourceChannel: true } },
         owner: { select: { id: true, name: true, avatar: true } },
+        reminders: { where: { doneAt: null }, orderBy: { dueAt: 'asc' }, take: 1, select: { id: true, dueAt: true, note: true } },
       },
       orderBy: { lastActivityAt: 'desc' },
       take: 1000,
@@ -313,6 +315,7 @@ export const pipelineService = {
         stage: true,
         pipeline: { include: { stages: stagesOrder } },
         activities: { orderBy: { createdAt: 'desc' }, take: 100 },
+        reminders: { where: { doneAt: null }, orderBy: { dueAt: 'asc' }, select: { id: true, dueAt: true, note: true } },
       },
     });
     if (!deal) throw createError('Deal tidak ditemukan', 404);
@@ -358,6 +361,41 @@ export const pipelineService = {
     if (stage.kind === 'LOST' && !lostReason?.trim()) throw createError('Alasan kalah wajib diisi', 400);
     // Dipindah manual → AI tidak menimpa selama 24 jam.
     return changeStage(deal, stage, 'USER', { userId: v.userId, lostReason: lostReason?.trim(), lockAi: true });
+  },
+
+  /** Pindah tahap atau ganti pemilik banyak deal sekaligus (Owner/Admin). */
+  async bulkUpdate(v: Viewer, pipelineId: string, dto: { ids?: unknown; stageId?: string; lostReason?: string; ownerId?: string | null }) {
+    const ids = [...new Set((Array.isArray(dto.ids) ? dto.ids : []).filter((x): x is string => typeof x === 'string'))];
+    if (!ids.length) throw createError('Pilih minimal satu deal', 400);
+    if (ids.length > MAX_BULK) throw createError(`Maksimal ${MAX_BULK} deal sekaligus`, 400);
+    if (!dto.stageId === (dto.ownerId === undefined)) throw createError('Pilih tahap atau pemilik tujuan', 400);
+    const p = await ownedPipeline(v.companyId, pipelineId);
+    const deals = await prisma.deal.findMany({ where: { AND: [dealScope(v), { pipelineId, id: { in: ids } }] } });
+    let updated = 0;
+    if (dto.stageId) {
+      const stage = p.stages.find(s => s.id === dto.stageId);
+      if (!stage) throw createError('Tahap tidak ditemukan', 404);
+      const lostReason = dto.lostReason?.trim();
+      if (stage.kind === 'LOST' && !lostReason) throw createError('Alasan kalah wajib diisi', 400);
+      for (const d of deals.filter(x => x.stageId !== stage.id)) {
+        await changeStage(d, stage, 'USER', { userId: v.userId, lostReason, lockAi: true, silent: true });
+        updated++;
+      }
+    } else {
+      const ownerId = dto.ownerId || null;
+      await assertUser(v.companyId, ownerId);
+      const target = deals.filter(d => d.ownerId !== ownerId).map(d => d.id);
+      if (target.length) {
+        await prisma.$transaction([
+          prisma.deal.updateMany({ where: { id: { in: target } }, data: { ownerId } }),
+          prisma.dealActivity.createMany({ data: target.map(dealId => ({ dealId, type: 'UPDATE', actor: 'USER', userId: v.userId, message: 'Mengubah pemilik' })) }),
+        ]);
+      }
+      updated = target.length;
+    }
+    // Satu sinyal untuk semua, supaya papan pengguna lain tidak memuat ulang ratusan kali.
+    if (updated) emitDeal(v.companyId, deals[0].id, pipelineId);
+    return { updated };
   },
 
   async respondSuggestion(v: Viewer, id: string, accept: boolean) {

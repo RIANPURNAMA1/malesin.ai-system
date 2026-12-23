@@ -26,11 +26,18 @@ export interface Pipeline {
   stages: Stage[]; _count?: { deals: number };
 }
 export interface AiSuggestion { stageId: string; confidence: number; reason: string; evidence?: string; at: string }
+export interface Reminder { id: string; dueAt: string; note: string | null }
+export interface DueReminder extends Reminder {
+  dealId: string;
+  deal: { title: string; contact: { name: string; phone?: string | null }; owner: { id: string; name: string } | null };
+}
 export interface Deal {
   id: string; pipelineId: string; stageId: string; contactId: string; ownerId: string | null; title: string; value: number;
   status: 'OPEN' | 'WON' | 'LOST'; lostReason: string | null; expectedCloseAt: string | null; stageEnteredAt: string;
   lastActivityAt: string; wonAt: string | null; lostAt: string | null; aiSuggestion: AiSuggestion | null; createdAt: string;
   customValues?: Record<string, CustomValue> | null;
+  /** Pengingat yang belum selesai, terdekat lebih dulu (papan hanya memuat satu). */
+  reminders?: Reminder[];
   contact: { id: string; name: string; phone?: string | null; email?: string | null; sourceChannel?: string | null };
   owner: { id: string; name: string; avatar?: string | null } | null;
 }
@@ -69,9 +76,21 @@ export const crmApi = {
   updateDeal: (id: string, body: DealPatch) =>
     d<Deal>(api.patch(`/crm/deals/${id}`, body)),
   move: (id: string, stageId: string, lostReason?: string) => d<Deal>(api.post(`/crm/deals/${id}/move`, { stageId, lostReason })),
+  /** Aksi massal; dikirim bertahap karena server membatasi 200 deal per permintaan. */
+  bulk: async (pipelineId: string, ids: string[], body: { stageId?: string; lostReason?: string; ownerId?: string | null }) => {
+    let updated = 0;
+    for (let i = 0; i < ids.length; i += 200) {
+      updated += (await d<{ updated: number }>(api.post(`/crm/pipelines/${pipelineId}/bulk`, { ids: ids.slice(i, i + 200), ...body }))).updated;
+    }
+    return updated;
+  },
   suggestion: (id: string, accept: boolean) => d<{ accepted: boolean }>(api.post(`/crm/deals/${id}/suggestion`, { accept })),
   closingReview: (pipelineId: string) => d<ClosingReview>(api.get(`/crm/pipelines/${pipelineId}/closing-review`)),
   dismissClosing: (id: string) => api.post(`/crm/deals/${id}/dismiss-closing`),
+  dueReminders: (pipelineId: string, until: string) => d<DueReminder[]>(api.get(`/crm/pipelines/${pipelineId}/reminders`, { params: { until } })),
+  addReminder: (dealId: string, body: { dueAt: string; note: string }) => d<Reminder>(api.post(`/crm/deals/${dealId}/reminders`, body)),
+  updateReminder: (id: string, body: { done?: boolean; dueAt?: string; note?: string }) => api.patch(`/crm/reminders/${id}`, body),
+  deleteReminder: (id: string) => api.delete(`/crm/reminders/${id}`),
   note: (id: string, text: string) => d<DealActivity>(api.post(`/crm/deals/${id}/notes`, { text })),
   analyze: (id: string) => d<DealDetail>(api.post(`/crm/deals/${id}/analyze`)),
   deleteDeal: (id: string) => api.delete(`/crm/deals/${id}`),
@@ -92,6 +111,17 @@ export function ago(iso: string) {
 /** Tanggal "YYYY-MM-DD" → "23 Des 2026" tanpa pergeseran zona waktu. */
 export const dateLabel = (ymd: string) =>
   new Date(`${ymd.slice(0, 10)}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+
+const midnight = (iso: string | number) => new Date(iso).setHours(0, 0, 0, 0);
+/** "Hari ini 09.00", "Besok 09.00", atau "24 Des 09.00". */
+export function dueLabel(iso: string) {
+  const days = Math.round((midnight(iso) - midnight(Date.now())) / 86_400_000);
+  const time = new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  const day = days === 0 ? 'Hari ini' : days === 1 ? 'Besok' : days === -1 ? 'Kemarin'
+    : new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  return `${day} ${time}`;
+}
+export const isOverdue = (iso: string) => new Date(iso).getTime() < Date.now();
 
 export const LOST_REASONS = ['Terlalu mahal', 'Tidak merespons', 'Pilih kompetitor', 'Belum butuh sekarang', 'Tidak sesuai kebutuhan', 'Lainnya'];
 export const AUTO_RULE_LABEL: Record<string, string> = {

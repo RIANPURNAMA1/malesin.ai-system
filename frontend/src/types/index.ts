@@ -218,7 +218,7 @@ export interface Post {
 }
 
 export interface Notification {
-  type: 'NEW_MESSAGE' | 'ASSIGNED' | 'CLOSED' | 'BROADCAST_PAUSED' | 'DEAL_SUGGESTION' | 'PAYMENT_PROOF' | 'AI_REPLY_FAILED';
+  type: 'NEW_MESSAGE' | 'ASSIGNED' | 'CLOSED' | 'BROADCAST_PAUSED' | 'DEAL_SUGGESTION' | 'PAYMENT_PROOF' | 'DEAL_REMINDER' | 'AI_REPLY_FAILED';
   title: string;
   body: string;
   conversationId?: string;

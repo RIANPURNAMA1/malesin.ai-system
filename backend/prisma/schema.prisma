@@ -728,6 +728,7 @@ model Deal {
   contact    Contact        @relation(fields: [contactId], references: [id], onDelete: Cascade)
   owner      User?          @relation("DealOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   activities DealActivity[]
+  reminders  DealReminder[]
 
   @@index([companyId, status])
   @@index([pipelineId, stageId])
@@ -736,6 +737,26 @@ model Deal {
 }
 
 /// type: CREATED | STAGE | UPDATE | NOTE | SUGGESTION. actor: SYSTEM | AI | USER
+/// Pengingat follow-up untuk tim. Penerima: pemilik deal, atau pembuatnya bila deal belum punya pemilik.
+model DealReminder {
+  id          String    @id @default(uuid())
+  companyId   String
+  dealId      String
+  createdById String
+  note        String?   @db.VarChar(500)
+  dueAt       DateTime
+  /// Terisi setelah notifikasi benar-benar terkirim ke penerima yang sedang online.
+  notifiedAt  DateTime?
+  doneAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@index([dealId, doneAt])
+  @@index([doneAt, notifiedAt, dueAt])
+  @@map("deal_reminders")
+}
+
 model DealActivity {
   id          String   @id @default(uuid())
   dealId      String

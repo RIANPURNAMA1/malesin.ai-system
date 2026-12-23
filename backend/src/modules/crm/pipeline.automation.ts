@@ -5,6 +5,8 @@ import { decrypt } from '../../utils/encryption';
 import { aiProviderService } from '../ai-provider/ai-provider.service';
 import { backgroundModelOf } from '../ai-agent/ai-token-saver.config';
 import { getIO } from '../../sockets/socket.server';
+import { syncDealOwner } from './deal-owner';
+import { startReminders } from './reminder.service';
 import { AUTO_LOST_REASON, changeStage, ensureDefaultPipeline, emitDeal } from './pipeline.service';
 
 /**
@@ -64,9 +66,11 @@ export async function onInbound(input: { companyId: string; contactId: string; c
       // Kontak yang sudah Batal chat lagi → kembali ke Follow up.
       const back = byRule(p.stages, 'REPLIED') ?? p.stages.find(s => s.kind === 'OPEN');
       if (back) await changeStage(deal, back, 'SYSTEM', { message: 'Kontak kembali menghubungi' });
+      if (back && !deal.ownerId) await syncDealOwner(input.conversationId);
       return scheduleAi(deal.id, input.text);
     }
     await prisma.deal.update({ where: { id: deal.id }, data: { lastActivityAt: new Date() } });
+    if (!deal.ownerId) await syncDealOwner(input.conversationId);
     scheduleAi(deal.id, input.text);
   } catch (err) {
     logger.error('Pipeline onInbound failed', err);
@@ -218,6 +222,8 @@ export async function sweepStale() {
         // Saran closing yang belum dijawab: jangan dibatalkan, mungkin sudah bayar.
         ...(won ? { OR: [{ aiSuggestion: { equals: Prisma.DbNull } }, { NOT: { aiSuggestion: { path: '$.stageId', equals: won.id } } }] } : {}),
         pipelineId: p.id, status: 'OPEN', lastActivityAt: { lt: new Date(Date.now() - p.lostAfterDays * 86_400_000) },
+        // Follow-up yang masih dijadwalkan (atau baru terlewat): jangan dibatalkan dulu.
+        reminders: { none: { doneAt: null, dueAt: { gte: new Date(Date.now() - p.lostAfterDays * 86_400_000) } } },
       },
       take: 200,
     });
@@ -232,5 +238,6 @@ let staleTimer: NodeJS.Timeout | null = null;
 export function startPipelineAutomation() {
   if (staleTimer) return;
   staleTimer = setInterval(() => void sweepStale().catch(err => logger.error('Pipeline sweep failed', err)), STALE_CHECK_MS);
+  startReminders();
   logger.info('Pipeline automation started');
 }

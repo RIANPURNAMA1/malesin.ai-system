@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MoreVertical, KanbanSquare, PlusCircle, UserPlus, FileText, Copy, MailOpen, Loader2, Bot, MessageSquareOff } from 'lucide-react';
+import { MoreVertical, KanbanSquare, PlusCircle, UserPlus, FileText, Copy, MailOpen, Loader2, Bot, MessageSquareOff, AlarmClock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { conversationService } from '../../services/conversation.service';
 import { contactService } from '../../services/index';
 import { crmApi } from '../../pages/crm/api';
+import ReminderModal from '../../pages/crm/ReminderModal';
 
 interface Props {
   conversationId: string;
@@ -23,6 +24,7 @@ export default function ChatMenu({ conversationId, contactId, phone, aiDisabled 
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [reminding, setReminding] = useState<{ id: string; title: string } | null>(null);
 
   // Deal kontak hanya dicek saat menu dibuka.
   const { data: deal, isLoading: dealLoading } = useQuery({
@@ -83,6 +85,11 @@ export default function ChatMenu({ conversationId, contactId, phone, aiDisabled 
                 <PlusCircle className="h-4 w-4 text-gray-400" />Buat deal di Pipeline
               </button>
             )}
+            {deal && (
+              <button className={ITEM} onClick={run(() => setReminding({ id: deal.id, title: deal.title }))}>
+                <AlarmClock className="h-4 w-4 text-gray-400" />Ingatkan follow-up
+              </button>
+            )}
             <button className={ITEM} onClick={run(onOpenDetail)}><UserPlus className="h-4 w-4 text-gray-400" />Assign ke agen</button>
             <button className={ITEM} onClick={run(() => navigate(`/conversations?open=${conversationId}`))}>
               <FileText className="h-4 w-4 text-gray-400" />Lihat transkrip lengkap
@@ -100,6 +107,7 @@ export default function ChatMenu({ conversationId, contactId, phone, aiDisabled 
           </div>
         </>
       )}
+      {reminding && <ReminderModal dealId={reminding.id} title={reminding.title} onClose={() => setReminding(null)} />}
     </div>
   );
 }

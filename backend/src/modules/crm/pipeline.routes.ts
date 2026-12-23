@@ -3,6 +3,7 @@ import { authenticate, authorize } from '../../middlewares/auth.middleware';
 import { success } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
 import { pipelineService, Viewer, AUTO_RULES } from './pipeline.service';
+import { reminderService } from './reminder.service';
 import { classifyDeal } from './pipeline.automation';
 
 const router = Router();
@@ -23,6 +24,7 @@ router.delete('/pipelines/:id', admin, ok(async req => { await pipelineService.r
 router.get('/pipelines/:id/board', ok(req => pipelineService.board(viewer(req), req.params.id, req.query as { search?: string; ownerId?: string })));
 
 // --- Deal ---
+router.post('/pipelines/:id/bulk', admin, ok(req => pipelineService.bulkUpdate(viewer(req), req.params.id, req.body)));
 router.get('/pipelines/:id/closing-review', ok(req => pipelineService.closingReview(viewer(req), req.params.id)));
 router.post('/deals/:id/dismiss-closing', ok(async req => { await pipelineService.dismissMissed(viewer(req), req.params.id); return null; }));
 router.get('/contacts/:contactId/deal', ok(req => pipelineService.dealForContact(viewer(req), req.params.contactId)));
@@ -32,6 +34,12 @@ router.patch('/deals/:id', ok(req => pipelineService.updateDeal(viewer(req), req
 router.post('/deals/:id/move', ok(req => pipelineService.moveDeal(viewer(req), req.params.id, req.body.stageId, req.body.lostReason)));
 router.post('/deals/:id/suggestion', ok(req => pipelineService.respondSuggestion(viewer(req), req.params.id, !!req.body.accept)));
 router.post('/deals/:id/notes', ok(req => pipelineService.addNote(viewer(req), req.params.id, req.body.text), 'Catatan ditambahkan'));
+// --- Pengingat follow-up ---
+router.get('/pipelines/:id/reminders', ok(req => reminderService.due(viewer(req), req.params.id, req.query.until as string | undefined)));
+router.post('/deals/:id/reminders', ok(req => reminderService.create(viewer(req), req.params.id, req.body), 'Pengingat dibuat'));
+router.patch('/reminders/:id', ok(async req => { await reminderService.update(viewer(req), req.params.id, req.body); return null; }));
+router.delete('/reminders/:id', ok(async req => { await reminderService.remove(viewer(req), req.params.id); return null; }, 'Pengingat dihapus'));
+
 router.post('/deals/:id/analyze', ok(async req => {
   await pipelineService.getDeal(viewer(req), req.params.id); // cek akses
   await classifyDeal(req.params.id);

@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NavLink, useSearchParams } from 'react-router-dom';
-import { Plus, Search, Settings2, Sparkles, AlertTriangle, Loader2, Bot, Columns3, Table2 } from 'lucide-react';
+import { Plus, Search, Settings2, Sparkles, AlertTriangle, Loader2, Bot, Columns3, Table2, AlarmClock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { userService } from '../services/index';
 import { useAuthStore } from '../store/auth.store';
 import { useSocketStore } from '../store/socket.store';
 import { Avatar } from '../components/ui/index';
-import { crmApi, Deal, DealPatch, Stage, AUTO_MODE_LABEL, shortRupiah, ago, errMsg } from './crm/api';
+import { crmApi, Deal, DealPatch, Stage, AUTO_MODE_LABEL, shortRupiah, ago, dueLabel, errMsg, isOverdue } from './crm/api';
 import DealPanel from './crm/DealPanel';
 import DealTable from './crm/DealTable';
 import PipelineSettings from './crm/PipelineSettings';
 import NewDealModal from './crm/NewDealModal';
 import ClosingReviewBar from './crm/ClosingReviewBar';
 import LostReasonModal from './crm/LostReasonModal';
+import ReminderBar from './crm/ReminderBar';
 
 const STALE_DAYS = 3;
 
@@ -32,6 +33,7 @@ export function CrmTabs() {
 
 function DealCard({ deal, stage, onOpen, onDragStart }: { deal: Deal; stage: Stage; onOpen: () => void; onDragStart: (e: React.DragEvent) => void }) {
   const stale = deal.status === 'OPEN' && Date.now() - new Date(deal.lastActivityAt).getTime() > STALE_DAYS * 86_400_000;
+  const reminder = deal.reminders?.[0];
   return (
     <div draggable onDragStart={onDragStart} onClick={onOpen} role="button" tabIndex={0} onKeyDown={e => e.key === 'Enter' && onOpen()}
       className="cursor-pointer rounded-lg border border-gray-200 bg-white p-2.5 shadow-sm transition hover:border-primary/40 hover:shadow active:cursor-grabbing"
@@ -46,8 +48,9 @@ function DealCard({ deal, stage, onOpen, onDragStart }: { deal: Deal; stage: Sta
         <span className="text-xs font-medium text-gray-700">{deal.value ? shortRupiah(deal.value) : ''}</span>
         {deal.owner && <Avatar name={deal.owner.name} src={deal.owner.avatar} size="xs" />}
       </div>
-      {(deal.aiSuggestion || stale || deal.lostReason) && (
+      {(deal.aiSuggestion || stale || deal.lostReason || reminder) && (
         <div className="mt-1.5 flex flex-wrap gap-1">
+          {reminder && <span title={reminder.note ?? undefined} className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] ${isOverdue(reminder.dueAt) ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-600'}`}><AlarmClock className="h-3 w-3" />{dueLabel(reminder.dueAt)}</span>}
           {deal.aiSuggestion && <span className="flex items-center gap-0.5 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-600"><Sparkles className="h-3 w-3" />Saran AI</span>}
           {stale && <span className="flex items-center gap-0.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-600"><AlertTriangle className="h-3 w-3" />Macet</span>}
           {deal.status === 'LOST' && deal.lostReason && <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] text-red-500">{deal.lostReason}</span>}
@@ -72,6 +75,9 @@ export default function PipelinePage() {
     setOpenIdState(id);
     if (!id && params.has('deal')) setParams({}, { replace: true });
   };
+  // Notifikasi diklik saat halaman ini sudah terbuka.
+  const dealParam = params.get('deal');
+  useEffect(() => { if (dealParam) setOpenIdState(dealParam); }, [dealParam]);
   const [view, setViewState] = useState<'board' | 'table'>(() => (localStorage.getItem('crm-view') === 'table' ? 'table' : 'board'));
   const setView = (v: 'board' | 'table') => { setViewState(v); localStorage.setItem('crm-view', v); };
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -100,6 +106,7 @@ export default function PipelinePage() {
       qc.invalidateQueries({ queryKey: ['crm-board'] });
       qc.invalidateQueries({ queryKey: ['deal', dealId] });
       qc.invalidateQueries({ queryKey: ['crm-closing'] });
+      qc.invalidateQueries({ queryKey: ['crm-reminders'] });
     };
     socket.on('deal:updated', onDeal);
     return () => { socket.off('deal:updated', onDeal); };
@@ -213,6 +220,7 @@ export default function PipelinePage() {
           <span className="text-gray-400">{view === 'board' ? 'Seret kartu untuk memindah tahap' : 'Klik isi sel untuk mengubah. Closing dan batal: 30 hari terakhir'}</span>
         </div>
 
+        <ReminderBar pipelineId={pipeline.id} showOwner={isAdmin} onOpen={setOpenId} />
         <ClosingReviewBar pipelineId={pipeline.id} onOpen={setOpenId} />
 
         {view === 'table' && (

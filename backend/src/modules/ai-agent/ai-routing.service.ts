@@ -2,6 +2,7 @@ import prisma from '../../config/database';
 import logger from '../../utils/logger';
 import { MessageService } from '../message/message.service';
 import { changeStage, emitDeal } from '../crm/pipeline.service';
+import { syncDealOwner } from '../crm/deal-owner';
 import { setAiPaused } from './ai-takeover';
 import { RoutingConfig, RoutingRule } from './ai-routing.config';
 
@@ -20,6 +21,7 @@ async function assignTo(companyId: string, conversationId: string, userId: strin
   if (current?.userId === userId) return;
   await prisma.assignment.updateMany({ where: { conversationId, unassignedAt: null }, data: { unassignedAt: new Date() } });
   await prisma.assignment.create({ data: { conversationId, userId } });
+  await syncDealOwner(conversationId).catch(err => logger.warn('Gagal mengisi pemilik deal', err));
 }
 
 async function addLabel(companyId: string, conversationId: string, labelId: string | null) {

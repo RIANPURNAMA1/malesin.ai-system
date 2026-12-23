@@ -4,6 +4,7 @@ import { whatsAppUnofficialService } from '../channel/whatsapp-unofficial.servic
 import { createError } from '../../middlewares/error.middleware';
 import { getIO } from '../../sockets/socket.server';
 import { markHumanActivity } from '../ai-agent/ai-takeover';
+import { syncDealOwner } from '../crm/deal-owner';
 import { trackOutbound, MessageSource } from '../conversation/conversation-tracking';
 
 const whatsappService = new WhatsAppService();
@@ -120,6 +121,12 @@ export class MessageService {
     });
 
     await trackOutbound(conversationId, msgSource, content, message.id).catch(() => undefined);
+
+    // Agen yang membalas chat tanpa penugasan menjadi pemilik deal (admin tidak, supaya bantuan sesekali tidak mengklaim).
+    if (senderId) {
+      void prisma.user.findUnique({ where: { id: senderId }, select: { role: true } })
+        .then(u => syncDealOwner(conversationId, u?.role === 'AGENT' ? senderId : null)).catch(() => undefined);
+    }
 
     const io = getIO();
     io.to(`company:${companyId}`).emit('message:new', { conversationId, message });
