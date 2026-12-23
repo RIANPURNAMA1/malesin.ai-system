@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Users, Sparkles, Save, Loader2 } from 'lucide-react';
+import { Sparkles, Save, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { aiAgentService } from '../../services/index';
 import { Spinner } from '../../components/ui/index';
@@ -35,21 +35,18 @@ export default function AdminStyleSection({ agentId }: { agentId: string }) {
   });
 
   if (isLoading || !form || !data) {
-    return <section className="glass-card rounded-2xl p-6"><Spinner className="mx-auto h-6 w-6 text-primary" /></section>;
+    return <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5"><Spinner className="mx-auto h-6 w-6 text-primary" /></section>;
   }
   const saved = data.config;
   const dirty = form.profile !== saved.profile || form.useAdminExamples !== saved.useAdminExamples || form.maxExamples !== saved.maxExamples;
   const busy = save.isPending || analyze.isPending;
 
   return (
-    <section className="glass-card rounded-2xl p-6">
+    <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
       <div className="mb-4 flex items-start gap-3">
-        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10">
-          <Users className="h-5 w-5 text-primary" />
-        </div>
         <div>
-          <h2 className="text-base font-semibold text-gray-900">Tiru gaya admin</h2>
-          <p className="mt-1 max-w-2xl text-sm text-gray-500">
+          <h3 className="text-sm font-semibold text-gray-900">Tiru gaya admin</h3>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-gray-500">
             AI meniru cara admin manusia membalas: sapaan, panjang pesan, emoji, dan nada. Bahannya {data.sampleCount} balasan admin dari
             bagian <b>Belajar dari balasan admin</b> di bawah. Balasan yang di-<b>Abaikan</b> tidak dipakai. Fakta (harga, jadwal) tetap diambil dari Basis pengetahuan.
           </p>
@@ -57,7 +54,7 @@ export default function AdminStyleSection({ agentId }: { agentId: string }) {
       </div>
 
       {/* A. Contoh balasan */}
-      <div className="rounded-xl border border-gray-200 bg-white p-4">
+      <div className="rounded-lg border border-gray-200 bg-white p-4">
         <label className="flex items-start gap-3">
           <input
             type="checkbox"
@@ -90,7 +87,7 @@ export default function AdminStyleSection({ agentId }: { agentId: string }) {
       </div>
 
       {/* B. Profil gaya */}
-      <div className="mt-4 rounded-xl border border-gray-200 bg-white p-4">
+      <div className="mt-4 rounded-lg border border-gray-200 bg-white p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-sm font-medium text-gray-800">Profil gaya admin</p>

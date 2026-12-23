@@ -600,7 +600,7 @@ export function useAgentEditor() {
     { id: 'knowledge', label: 'Basis pengetahuan', icon: Database, hint: 'Instruksi & pengetahuan AI' },
     { id: 'routing', label: 'Aksi AI & routing', icon: Route, hint: 'Aksi dan pengalihan' },
     { id: 'config', label: 'Konfigurasi AI', icon: Settings, hint: 'Provider, model, status' },
-    { id: 'followup', label: 'Follow-up', icon: Repeat, hint: 'Pesan susulan' },
+    { id: 'followup', label: 'Follow-up', icon: Repeat, hint: 'Kirim pesan susulan otomatis bila pelanggan belum membalas dalam waktu yang ditentukan' },
     { id: 'schedule', label: 'Jadwal kerja', icon: Clock, hint: 'Jam aktif AI' },
     { id: 'tokens', label: 'Hemat token', icon: Coins, hint: 'Kurangi biaya AI' },
     { id: 'integration', label: 'Integrasi', icon: Plug, hint: 'Channel & tools' },

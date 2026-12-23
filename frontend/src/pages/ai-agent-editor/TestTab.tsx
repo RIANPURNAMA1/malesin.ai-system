@@ -113,28 +113,25 @@ export default function TestTab({ ed }: { ed: AgentEditor }) {
       <style>{STYLES}</style>
 
       {/* Koneksi */}
-      <section className="glass-card rounded-2xl p-5">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Zap className="h-5 w-5" />
-            </div>
             <div>
-              <h2 className="text-sm font-semibold text-gray-900">Test Connection</h2>
+              <h3 className="text-sm font-semibold text-gray-900">Test Connection</h3>
               <p className="text-xs text-gray-500">Validasi API key ke provider.</p>
             </div>
           </div>
           <button
             onClick={() => testConnectionMutation.mutate()}
             disabled={testConnectionMutation.isPending}
-            className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:opacity-50"
           >
             {testConnectionMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
             {testConnectionMutation.isPending ? 'Menguji...' : 'Test Connection'}
           </button>
         </div>
         {connectionResult && (
-          <div className={`tt-in mt-4 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${connectionResult.ok ? 'border-green-100 bg-green-50 text-green-700' : 'border-red-100 bg-red-50 text-red-600'}`}>
+          <div className={`tt-in mt-4 flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm ${connectionResult.ok ? 'border-green-100 bg-green-50 text-green-700' : 'border-red-100 bg-red-50 text-red-600'}`}>
             {connectionResult.ok ? <CheckCircle2 className="h-4 w-4 flex-shrink-0" /> : <AlertCircle className="h-4 w-4 flex-shrink-0" />}
             {connectionResult.message}
           </div>
@@ -142,7 +139,7 @@ export default function TestTab({ ed }: { ed: AgentEditor }) {
       </section>
 
       {/* Uji respons */}
-      <section className="glass-card overflow-hidden rounded-2xl">
+      <section className="overflow-hidden rounded-lg border border-gray-200 bg-white">
         {/* Header ala jendela chat */}
         <div className="flex items-center justify-between gap-3 border-b border-gray-100 bg-white/70 px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-3">
@@ -268,7 +265,7 @@ export default function TestTab({ ed }: { ed: AgentEditor }) {
                 Percakapan uji sudah penuh ({MAX_TURNS} pesan). Mulai ulang untuk lanjut menguji.
               </div>
               <button onClick={reset}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:opacity-90 active:scale-95">
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:opacity-90 active:scale-95">
                 <RotateCcw className="h-4 w-4" /> Mulai ulang
               </button>
             </div>
@@ -286,7 +283,7 @@ export default function TestTab({ ed }: { ed: AgentEditor }) {
             <button
               onClick={send}
               disabled={typing || !testMessage.trim()}
-              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-primary text-white shadow-sm transition hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-primary text-white shadow-sm transition hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               title="Kirim"
               aria-label="Kirim"
             >

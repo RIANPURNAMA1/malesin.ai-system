@@ -51,7 +51,7 @@ Kamu adalah CS *[nama bisnis]* bernama [nama CS]. Tugasmu menjawab pertanyaan ca
 ...`;
 
 const INPUT =
-  'w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20';
+  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20';
 
 /** Tombol di bar atas kartu (kanan), gaya sama dengan tombol "Simpan" pada referensi. */
 const BAR_BTN =
@@ -102,7 +102,7 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
     if (kind === 'legacy' && !items.length) return null;
     const Icon = meta.icon;
     return (
-      <section className="rounded-xl border border-gray-200 bg-white p-5">
+      <section className="rounded-lg border border-gray-200 bg-white p-5">
         <h3 className="mb-3 text-sm font-semibold text-gray-900">
           {meta.label} {items.length > 0 && <span className="font-normal text-gray-400">({items.length})</span>}
         </h3>
@@ -181,7 +181,7 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
       {view === 'text' && (
         <>
           {isEdit && legacyBehavior && (
-            <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center">
               <AlertTriangle className="h-5 w-5 flex-shrink-0 text-amber-500" />
               <div className="min-w-0 flex-1 text-sm text-amber-800">
                 <p className="font-semibold">Agent ini masih punya instruksi lama dari System Prompt / Perilaku AI</p>
@@ -201,7 +201,7 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
             </div>
           )}
 
-          <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <section className="overflow-hidden rounded-lg border border-gray-200 bg-white">
             {/* Bar dokumen: tambah, tab "Default", panah, Simpan */}
             <div className="flex items-stretch border-b border-gray-200">
               <button
@@ -281,7 +281,7 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
             </div>
           </section>
 
-          <section className="rounded-xl border border-gray-200 bg-white p-5">
+          <section className="rounded-lg border border-gray-200 bg-white p-5">
             <h3 className="mb-1 inline-flex items-center gap-2 text-sm font-semibold text-gray-900">
               <MessageSquare className="h-4 w-4 text-primary" /> Pesan sambutan
             </h3>
@@ -303,7 +303,7 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
       {/* Situs web / File / Q&A / Produk */}
       {(view === 'web' || view === 'file' || view === 'qa' || view === 'product') && (
         <>
-          <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <section className="overflow-hidden rounded-lg border border-gray-200 bg-white">
             {/* Bar atas: judul jenis + tombol Tambah (posisi sama dengan Simpan) */}
             <div className="flex items-center justify-between gap-3 border-b border-gray-200 py-2 pl-4 pr-2">
               <span className="inline-flex items-center gap-2 text-sm font-semibold text-gray-900">
@@ -353,7 +353,7 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
                     placeholder="Harga (mis. Rp150.000)"
                     className={INPUT}
                   />
-                  <div className="rounded-xl border border-gray-200 p-3">
+                  <div className="rounded-lg border border-gray-200 p-3">
                     <div className="mb-2 border-b border-gray-100 pb-2">{insertButton}</div>
                     <RichTextEditor key={kbEditorKey} value={kbContent} onChange={setKbContent} placeholder="Deskripsi produk..." />
                   </div>
@@ -366,7 +366,7 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
                     onDragOver={e => { e.preventDefault(); setKbDrag(true); }}
                     onDragLeave={() => setKbDrag(false)}
                     onDrop={e => { e.preventDefault(); setKbDrag(false); addKbFiles(e.dataTransfer.files); }}
-                    className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-14 text-center transition ${
+                    className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-14 text-center transition ${
                       kbDrag ? 'border-primary bg-primary/5' : 'border-gray-300 bg-gray-50/60 hover:bg-gray-50'
                     }`}
                   >
@@ -407,7 +407,7 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
       {/* Media: gambar dengan trigger kata kunci / AI */}
       {view === 'media' && (
         <>
-          <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <section className="overflow-hidden rounded-lg border border-gray-200 bg-white">
             <div className="flex items-center justify-between gap-3 border-b border-gray-200 py-2 pl-4 pr-2">
               <span className="inline-flex items-center gap-2 text-sm font-semibold text-gray-900">
                 <Image className="h-4 w-4 text-primary" /> Tambah Media / Gambar
@@ -442,7 +442,7 @@ export default function KnowledgeTab({ ed }: { ed: AgentEditor }) {
             </div>
           </section>
 
-          <section className="rounded-xl border border-gray-200 bg-white p-5">
+          <section className="rounded-lg border border-gray-200 bg-white p-5">
             <h3 className="mb-3 text-sm font-semibold text-gray-900">
               Media {displayMedia.length > 0 && <span className="font-normal text-gray-400">({displayMedia.length})</span>}
             </h3>

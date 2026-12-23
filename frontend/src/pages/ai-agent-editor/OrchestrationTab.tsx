@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Network, Plus, Trash2, Info, ArrowRight, Save, Loader2, ChevronUp, ChevronDown } from 'lucide-react';
+import { Plus, Trash2, Info, ArrowRight, Save, Loader2, ChevronUp, ChevronDown } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { AgentEditor } from './useAgentEditor';
 import { aiAgentService, labelService } from '../../services/index';
@@ -34,8 +34,8 @@ const newRule = (): AiOrchestrationRule => ({
 function Toggle({ on, onChange, title }: { on: boolean; onChange: () => void; title?: string }) {
   return (
     <button type="button" onClick={onChange} title={title} aria-pressed={on}
-      className={`relative inline-flex h-7 w-12 flex-shrink-0 items-center rounded-full transition ${on ? 'bg-success' : 'bg-gray-300'}`}>
-      <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${on ? 'translate-x-6' : 'translate-x-1'}`} />
+      className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition ${on ? 'bg-primary' : 'bg-gray-300'}`}>
+      <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${on ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
     </button>
   );
 }
@@ -118,7 +118,7 @@ export default function OrchestrationTab({ ed }: { ed: AgentEditor }) {
 
   if (!agentId) {
     return (
-      <section className="glass-card rounded-2xl p-6 text-sm text-gray-500">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5 text-sm text-gray-500">
         Simpan agent ini terlebih dahulu untuk mengatur orkestrasi.
       </section>
     );
@@ -146,15 +146,12 @@ export default function OrchestrationTab({ ed }: { ed: AgentEditor }) {
 
   return (
     <div className="space-y-6">
-      <section className="glass-card rounded-2xl p-6">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10">
-              <Network className="h-5 w-5 text-primary" />
-            </div>
             <div>
-              <h2 className="text-base font-semibold text-gray-900">Orkestrasi</h2>
-              <p className="mt-1 max-w-xl text-sm text-gray-500">
+              <h3 className="text-sm font-semibold text-gray-900">Aktifkan orkestrasi</h3>
+              <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-gray-500">
                 Serahkan percakapan dari agent <b>{ed.agent?.name}</b> ke agent spesialis lain berdasarkan topik, tahap pipeline,
                 atau label. Riwayat chat dan data pelanggan ikut terbawa, jadi pelanggan tidak perlu mengulang.
               </p>
@@ -163,7 +160,7 @@ export default function OrchestrationTab({ ed }: { ed: AgentEditor }) {
           <Toggle on={config.enabled} onChange={() => update({ enabled: !config.enabled })} title="Aktifkan orkestrasi" />
         </div>
 
-        <div className="mt-5 grid gap-3 rounded-xl border border-gray-100 bg-gray-50/60 p-4 text-xs text-gray-500 sm:grid-cols-3">
+        <div className="mt-5 grid gap-3 rounded-lg border border-gray-100 bg-gray-50/60 p-4 text-xs text-gray-500 sm:grid-cols-3">
           <p className="flex gap-2"><Info className="h-4 w-4 flex-shrink-0 text-primary" /> Aturan dicek dari atas ke bawah setiap ada pesan pelanggan saat agent ini sedang menangani.</p>
           <p className="flex gap-2"><Info className="h-4 w-4 flex-shrink-0 text-primary" /> Agent tujuan melanjutkan dengan aturannya sendiri, termasuk menyerahkan kembali bila diatur.</p>
           <p className="flex gap-2"><Info className="h-4 w-4 flex-shrink-0 text-primary" /> Admin bisa mengganti agent yang menangani langsung dari inbox.</p>
@@ -179,7 +176,7 @@ export default function OrchestrationTab({ ed }: { ed: AgentEditor }) {
       </section>
 
       {!agents.length && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700">
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700">
           Belum ada agent lain. Buat agent spesialis dulu (mis. "Agent Support") supaya bisa dipilih sebagai tujuan.
         </p>
       )}
@@ -188,7 +185,7 @@ export default function OrchestrationTab({ ed }: { ed: AgentEditor }) {
         {config.rules.map((rule, i) => {
           const trigger = TRIGGERS.find(t => t.id === rule.trigger)!;
           return (
-            <section key={rule.id} className="rounded-xl border border-gray-200 bg-white p-5">
+            <section key={rule.id} className="rounded-lg border border-gray-200 bg-white p-5">
               <div className="mb-4 flex items-center gap-3">
                 <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold text-gray-600">{i + 1}</span>
                 <input value={rule.name} onChange={e => updateRule(rule.id, { name: e.target.value })}
@@ -248,7 +245,7 @@ export default function OrchestrationTab({ ed }: { ed: AgentEditor }) {
 
         <button type="button" disabled={config.rules.length >= MAX_RULES}
           onClick={() => update({ rules: [...config.rules, newRule()] })}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-200 py-3 text-sm font-medium text-gray-500 hover:border-primary/40 hover:text-primary disabled:opacity-40">
+          className="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-200 py-3 text-sm font-medium text-gray-500 hover:border-primary/40 hover:text-primary disabled:opacity-40">
           <Plus className="h-4 w-4" /> Tambah aturan serah terima
         </button>
       </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { GraduationCap, Check, X, ExternalLink, CheckCircle2, Loader2 } from 'lucide-react';
+import { Check, X, ExternalLink, CheckCircle2, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { aiAgentService } from '../../services/index';
 import { Spinner } from '../../components/ui/index';
@@ -33,7 +33,7 @@ function SuggestionCard({ item, agentId, onDone }: { item: AiLearningSuggestion;
   const busy = approve.isPending || dismiss.isPending;
 
   return (
-    <li className="rounded-xl border border-gray-200 bg-white p-4">
+    <li className="rounded-lg border border-gray-200 bg-white p-4">
       <div className="mb-3 flex items-center justify-between gap-2 text-xs text-gray-400">
         <span className="truncate font-medium text-gray-600">{item.contactName ?? 'Pelanggan'}</span>
         <span className="flex flex-shrink-0 items-center gap-3">
@@ -95,16 +95,13 @@ export default function LearningSuggestionsSection({ agentId, onKnowledgeChanged
   };
 
   return (
-    <section className="glass-card rounded-2xl p-6">
+    <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
       <div className="mb-4 flex items-start gap-3">
-        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10">
-          <GraduationCap className="h-5 w-5 text-primary" />
-        </div>
         <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold text-gray-900">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-900">
             Belajar dari balasan admin
             {!!data?.pending && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">{data.pending} baru</span>}
-          </h2>
+          </h3>
           <p className="mt-1 max-w-2xl text-sm text-gray-500">
             Setiap balasan admin manusia ke pelanggan dicatat sebagai saran tanya-jawab. Periksa dan rapikan, lalu klik{' '}
             <b>Setujui</b> supaya masuk Basis pengetahuan dan dipakai AI untuk pertanyaan serupa.
@@ -124,7 +121,7 @@ export default function LearningSuggestionsSection({ agentId, onKnowledgeChanged
       {isLoading ? (
         <div className="py-8"><Spinner className="mx-auto h-6 w-6 text-primary" /></div>
       ) : !items.length ? (
-        <p className="flex items-center gap-2 rounded-xl border border-gray-100 bg-gray-50/60 p-4 text-sm text-gray-500">
+        <p className="flex items-center gap-2 rounded-lg border border-gray-100 bg-gray-50/60 p-4 text-sm text-gray-500">
           <CheckCircle2 className="h-4 w-4 text-success" />
           {status === 'PENDING' ? 'Belum ada saran baru dari balasan admin.' : 'Tidak ada data.'}
         </p>

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Route, UserRound, ShieldAlert, Plus, Trash2, Info } from 'lucide-react';
+import { Plus, Trash2, Info } from 'lucide-react';
 import type { AgentEditor } from './useAgentEditor';
 import { RoutingForm, RoutingRuleForm } from './types';
 import { TEXTAREA_CLS, MAX_ROUTING_RULES } from './constants';
@@ -18,9 +18,9 @@ function Toggle({ on, onChange, title }: { on: boolean; onChange: () => void; ti
       onClick={onChange}
       title={title}
       aria-pressed={on}
-      className={`relative inline-flex h-7 w-12 flex-shrink-0 items-center rounded-full transition ${on ? 'bg-success' : 'bg-gray-300'}`}
+      className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition ${on ? 'bg-primary' : 'bg-gray-300'}`}
     >
-      <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${on ? 'translate-x-6' : 'translate-x-1'}`} />
+      <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${on ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
     </button>
   );
 }
@@ -35,18 +35,15 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-function SectionHeader({ icon: Icon, title, description, right }: {
-  icon: typeof Route; title: string; description: string; right?: React.ReactNode;
+function SectionHeader({ title, description, right }: {
+  title: string; description: string; right?: React.ReactNode;
 }) {
   return (
     <div className="mb-5 flex items-start justify-between gap-4">
       <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10">
-          <Icon className="h-5 w-5 text-primary" />
-        </div>
         <div>
-          <h2 className="text-base font-semibold text-gray-900">{title}</h2>
-          <p className="mt-1 max-w-xl text-sm text-gray-500">{description}</p>
+          <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
+          <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-gray-500">{description}</p>
         </div>
       </div>
       {right}
@@ -89,9 +86,8 @@ export default function RoutingTab({ ed }: { ed: AgentEditor }) {
   return (
     <div className="space-y-6">
       {/* Eskalasi ke manusia */}
-      <section className="glass-card rounded-2xl p-6">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
         <SectionHeader
-          icon={UserRound}
           title="Eskalasi ke manusia"
           description="AI berhenti dan menyerahkan percakapan ke admin. AI dijeda di percakapan itu sampai admin mengaktifkannya lagi dari Inbox."
           right={<Toggle on={routing.escalation.enabled} onChange={() => updateEsc({ enabled: !routing.escalation.enabled })} />}
@@ -100,7 +96,7 @@ export default function RoutingTab({ ed }: { ed: AgentEditor }) {
           <Field label="Kata kunci permintaan admin" hint="Pisahkan dengan koma. Cocok sebagai kata utuh, mis. &quot;cs&quot; tidak cocok dengan &quot;discs&quot;.">
             <input value={routing.escalation.keywordsText} onChange={e => updateEsc({ keywordsText: e.target.value })} className={INPUT_CLS} />
           </Field>
-          <label className="flex items-start gap-3 rounded-xl border border-gray-100 bg-gray-50/60 px-4 py-3">
+          <label className="flex items-start gap-3 rounded-lg border border-gray-100 bg-gray-50/60 px-4 py-3">
             <input
               type="checkbox"
               checked={routing.escalation.onAiUnsure}
@@ -125,9 +121,8 @@ export default function RoutingTab({ ed }: { ed: AgentEditor }) {
       </section>
 
       {/* Batas wewenang AI */}
-      <section className="glass-card rounded-2xl p-6">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
         <SectionHeader
-          icon={ShieldAlert}
           title="Batas wewenang AI"
           description="Kondisi kapan AI tidak boleh menjawab sendiri. Saat terpenuhi, percakapan diserahkan ke admin dengan pesan serah-terima di atas."
         />
@@ -154,23 +149,22 @@ export default function RoutingTab({ ed }: { ed: AgentEditor }) {
       </section>
 
       {/* Aturan routing */}
-      <section className="glass-card rounded-2xl p-6">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
         <SectionHeader
-          icon={Route}
           title="Aturan routing"
           description="Jika pesan pelanggan mengandung kata kunci tertentu, jalankan aksi otomatis: assign admin, tambah label, pindah tahap pipeline CRM, atau kirim pesan tetap."
           right={<span className="text-xs text-gray-400">{routing.rules.length}/{MAX_ROUTING_RULES}</span>}
         />
 
         {routing.rules.length === 0 && (
-          <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
+          <div className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
             Belum ada aturan. Contoh: kata kunci &quot;daftar, pendaftaran&quot; → pindah ke tahap &quot;Minat&quot; dan assign ke tim pendaftaran.
           </div>
         )}
 
         <div className="space-y-4">
           {routing.rules.map((rule, i) => (
-            <div key={rule.id} className={`rounded-xl border border-gray-200 bg-white p-4 ${rule.enabled ? '' : 'opacity-60'}`}>
+            <div key={rule.id} className={`rounded-lg border border-gray-200 bg-white p-4 ${rule.enabled ? '' : 'opacity-60'}`}>
               <div className="mb-3 flex items-center gap-3">
                 <span className="text-sm font-semibold text-gray-900">Aturan {i + 1}</span>
                 <input

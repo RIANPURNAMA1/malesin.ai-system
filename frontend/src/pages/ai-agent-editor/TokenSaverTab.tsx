@@ -58,14 +58,14 @@ export default function TokenSaverTab({ ed }: { ed: AgentEditor }) {
 
   if (!agentId) {
     return (
-      <section className="glass-card rounded-2xl p-6 text-sm text-gray-500">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5 text-sm text-gray-500">
         Simpan agent terlebih dahulu, lalu atur hemat token di sini.
       </section>
     );
   }
   if (isError) return <LoadError error={error} onRetry={() => refetch()} what="pengaturan hemat token" />;
   if (isLoading || !form || !data) {
-    return <section className="glass-card rounded-2xl p-6"><Spinner className="mx-auto h-6 w-6 text-primary" /></section>;
+    return <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5"><Spinner className="mx-auto h-6 w-6 text-primary" /></section>;
   }
 
   const custom = form.mode === 'CUSTOM';
@@ -89,14 +89,11 @@ export default function TokenSaverTab({ ed }: { ed: AgentEditor }) {
   const cachedPct = s.avgInputTokens ? Math.round((s.avgCachedTokens / s.avgInputTokens) * 100) : 0;
 
   return (
-    <section className="glass-card rounded-2xl p-6">
+    <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
       <div className="mb-5 flex items-start gap-3">
-        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10">
-          <Coins className="h-5 w-5 text-primary" />
-        </div>
         <div>
-          <h2 className="text-base font-semibold text-gray-900">Hemat token</h2>
-          <p className="mt-1 max-w-2xl text-sm text-gray-500">
+          <h3 className="text-sm font-semibold text-gray-900">Pemakaian dan mode hemat</h3>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-gray-500">
             Kurangi token yang dikirim ke AI setiap kali membalas. Hampir semua biaya berasal dari input
             (instruksi, knowledge, riwayat chat) yang dikirim ulang di setiap balasan.
           </p>
@@ -120,7 +117,7 @@ export default function TokenSaverTab({ ed }: { ed: AgentEditor }) {
               key={m.id}
               type="button"
               onClick={() => pickMode(m.id)}
-              className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${
+              className={`flex items-start gap-3 rounded-lg border p-4 text-left transition ${
                 active ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'border-gray-200 bg-white hover:border-primary/40'
               }`}
             >
@@ -137,7 +134,7 @@ export default function TokenSaverTab({ ed }: { ed: AgentEditor }) {
         })}
       </div>
 
-      <div className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
+      <div className="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white">
         <Row title="Optimasi cache provider" desc="Bagian prompt yang tetap ditaruh paling depan agar provider memberi diskon cache. Tidak mengubah isi jawaban.">
           <input type="checkbox" className="h-4 w-4 accent-primary" checked={form.cacheOptimize} disabled={!custom} onChange={e => set('cacheOptimize', e.target.checked)} />
         </Row>
@@ -193,7 +190,7 @@ export default function TokenSaverTab({ ed }: { ed: AgentEditor }) {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+    <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
       <p className="text-[11px] font-medium text-gray-500">{label}</p>
       <p className="mt-0.5 text-lg font-semibold text-gray-900">{value}</p>
       {hint && <p className="text-[11px] text-gray-400">{hint}</p>}

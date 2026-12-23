@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import {
-  AlertTriangle, CheckCircle2, ThumbsUp, ExternalLink, Search, FlaskConical, Sparkles, Copy,
-  ChevronLeft, ChevronRight, BookOpenCheck, ScrollText, MessageCircleQuestion, Loader2, EyeOff,
-} from 'lucide-react';
+import { CheckCircle2, ThumbsUp, ExternalLink, Search, FlaskConical, Sparkles, Copy, ChevronLeft, ChevronRight, BookOpenCheck, ScrollText, MessageCircleQuestion, Loader2, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { aiAgentService } from '../../services/index';
 import { Spinner } from '../../components/ui/index';
@@ -84,7 +81,7 @@ function Thread({ messages, loading }: { messages?: AiReplyContextMessage[]; loa
   if (loading) return <div className="py-10"><Spinner className="mx-auto h-5 w-5 text-primary" /></div>;
   if (!messages?.length) return <p className="py-6 text-center text-xs text-gray-400">Percakapan tidak ditemukan.</p>;
   return (
-    <div className="max-h-[360px] space-y-2 overflow-y-auto rounded-xl bg-[#efeae2] p-3">
+    <div className="max-h-[360px] space-y-2 overflow-y-auto rounded-lg bg-[#efeae2] p-3">
       {messages.map(m => {
         const inbound = m.direction === 'INBOUND';
         return (
@@ -252,7 +249,7 @@ export function ReviewDetail({ item, agentId, onDone, onKnowledgeChanged }: {
       </div>
 
       {/* Perbaiki */}
-      <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
+      <div className="space-y-3 rounded-lg border border-gray-200 bg-white p-4">
         <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
           <BookOpenCheck className="h-4 w-4 text-primary" /> Perbaiki jawaban ini
         </p>
@@ -397,14 +394,11 @@ export default function ReplyReviewSection({ agentId, days, flagCounts, onKnowle
   };
 
   return (
-    <section className="glass-card rounded-2xl p-6">
+    <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
       <div className="mb-4 flex items-start gap-3">
-        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-amber-50">
-          <AlertTriangle className="h-5 w-5 text-amber-600" />
-        </div>
         <div>
-          <h2 className="text-base font-semibold text-gray-900">Tinjau &amp; perbaiki jawaban AI</h2>
-          <p className="mt-1 max-w-2xl text-sm text-gray-500">
+          <h3 className="text-sm font-semibold text-gray-900">Tinjau &amp; perbaiki jawaban AI</h3>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-gray-500">
             Pilih jawaban di kiri, lihat potongan chat aslinya, lalu perbaiki. Pakai <b>Saran AI</b> untuk draf cepat dan{' '}
             <b>Uji dengan koreksi</b> untuk melihat jawaban AI setelah diperbaiki sebelum disimpan.
           </p>
@@ -441,7 +435,7 @@ export default function ReplyReviewSection({ agentId, days, flagCounts, onKnowle
           {isLoading ? (
             <div className="py-8"><Spinner className="mx-auto h-6 w-6 text-primary" /></div>
           ) : !items.length ? (
-            <p className="flex items-center gap-2 rounded-xl border border-gray-100 bg-gray-50/60 p-4 text-sm text-gray-500">
+            <p className="flex items-center gap-2 rounded-lg border border-gray-100 bg-gray-50/60 p-4 text-sm text-gray-500">
               <CheckCircle2 className="h-4 w-4 text-success" /> Tidak ada jawaban pada filter ini.
             </p>
           ) : (
@@ -482,7 +476,7 @@ export default function ReplyReviewSection({ agentId, days, flagCounts, onKnowle
         </div>
 
         {/* Detail */}
-        <div className="min-w-0 rounded-xl border border-gray-200 bg-gray-50/60 p-4">
+        <div className="min-w-0 rounded-lg border border-gray-200 bg-gray-50/60 p-4">
           {selected ? (
             <>
               <div className="mb-3 flex items-center justify-between text-xs text-gray-500">

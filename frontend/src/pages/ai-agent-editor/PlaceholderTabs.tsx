@@ -1,4 +1,3 @@
-import { Plug } from 'lucide-react';
 import { Tab } from './types';
 import { ScaffoldSection } from './ui';
 
@@ -9,8 +8,7 @@ export default function PlaceholderTabs({ tab }: { tab: Tab }) {
     {/* Integrasi */}
     {tab === 'integration' && (
       <ScaffoldSection
-        icon={Plug}
-        title="Integrasi"
+        title="Hubungkan channel dan tools"
         description="Hubungkan agent dengan channel WhatsApp, CRM, dan tools lain agar konteks pelanggan selalu lengkap."
         items={[
           'Pilih channel aktif dan atur agent mana yang melayani tiap channel.',

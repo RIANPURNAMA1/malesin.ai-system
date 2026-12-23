@@ -17,8 +17,8 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
   const selectedPreset = presets.find(m => m.id === form.model);
   return (
     <div className="space-y-6">
-      <section className="glass-card rounded-2xl p-6">
-        <h2 className="text-base font-semibold text-gray-900 mb-4">Informasi Dasar</h2>
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
+        <h3 className="text-sm font-semibold text-gray-900 mb-4">Informasi Dasar</h3>
         <div className="space-y-4">
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium text-gray-700">Name <span className="text-danger">*</span></label>
@@ -30,7 +30,7 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
               data-lpignore="true"
               data-1p-ignore
               placeholder="e.g. CS WhatsApp Assistant"
-              className={`w-full rounded-xl border ${errors.name ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
+              className={`w-full rounded-lg border ${errors.name ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
             />
             {errors.name && <p className="text-xs text-danger">{errors.name}</p>}
           </div>
@@ -41,14 +41,14 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
               onChange={e => set('description', e.target.value)}
               rows={2}
               placeholder="Deskripsi singkat fungsi AI agent ini"
-              className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20 resize-none"
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20 resize-none"
             />
           </div>
         </div>
       </section>
 
-      <section className="glass-card rounded-2xl p-6">
-        <h2 className="text-base font-semibold text-gray-900 mb-4">Provider & Model</h2>
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
+        <h3 className="text-sm font-semibold text-gray-900 mb-4">Provider & Model</h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
           {PROVIDER_ORDER.map(p => {
             const m = providerMeta[p];
@@ -67,7 +67,7 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
                   set('model', nextModels[0] ?? '');
                   setConnectionResult(null);
                 }}
-                className={`flex flex-col items-center gap-2 rounded-xl border-2 px-3 py-4 transition ${
+                className={`flex flex-col items-center gap-2 rounded-lg border-2 px-3 py-4 transition ${
                   active ? 'border-primary bg-primary/5' : 'border-gray-200 hover:border-gray-300 bg-white'
                 }`}
               >
@@ -94,7 +94,7 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
               autoComplete="new-password"
               data-lpignore="true"
               data-1p-ignore
-              className={`w-full rounded-xl border ${errors.apiKey ? 'border-danger' : 'border-gray-300'} bg-white pl-3 pr-10 py-2.5 text-sm text-gray-900 placeholder-gray-400 font-mono focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
+              className={`w-full rounded-lg border ${errors.apiKey ? 'border-danger' : 'border-gray-300'} bg-white pl-3 pr-10 py-2.5 text-sm text-gray-900 placeholder-gray-400 font-mono focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
             />
             <button
               type="button"
@@ -133,7 +133,7 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
               setCustomModel(false);
               set('model', e.target.value);
             }}
-            className={`w-full rounded-xl border ${errors.model ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
+            className={`w-full rounded-lg border ${errors.model ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
           >
             {!form.model && <option value="">— Pilih model —</option>}
             {presets.length > 0 && (
@@ -161,7 +161,7 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
               value={form.model}
               onChange={e => set('model', e.target.value)}
               placeholder="Ketik nama model, mis. gpt-4.1-mini"
-              className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 font-mono focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20"
+              className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 font-mono focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20"
             />
           )}
           {selectedPreset && (
@@ -181,7 +181,7 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
               type="number" step="0.1" min={0} max={2}
               value={form.temperature}
               onChange={e => set('temperature', Number(e.target.value))}
-              className={`w-full rounded-xl border ${errors.temperature ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
+              className={`w-full rounded-lg border ${errors.temperature ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
             />
             <span className="text-xs text-gray-400">0 = deterministik, 2 = paling kreatif</span>
             {errors.temperature && <p className="text-xs text-danger">{errors.temperature}</p>}
@@ -192,24 +192,24 @@ export default function ConfigTab({ ed }: { ed: AgentEditor }) {
               type="number" step="1" min={1}
               value={form.maxTokens}
               onChange={e => set('maxTokens', Number(e.target.value))}
-              className={`w-full rounded-xl border ${errors.maxTokens ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
+              className={`w-full rounded-lg border ${errors.maxTokens ? 'border-danger' : 'border-gray-300'} bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20`}
             />
             {errors.maxTokens && <p className="text-xs text-danger">{errors.maxTokens}</p>}
           </div>
         </div>
       </section>
 
-      <section className="glass-card rounded-2xl p-6 flex items-center justify-between">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5 flex items-center justify-between">
         <div>
-          <h2 className="text-base font-semibold text-gray-900">Status</h2>
+          <h3 className="text-sm font-semibold text-gray-900">Status</h3>
           <p className="text-xs text-gray-500">Agent nonaktif tidak akan melayani pelanggan.</p>
         </div>
         <button
           type="button"
           onClick={() => set('isActive', !form.isActive)}
-          className={`relative inline-flex h-7 w-12 items-center rounded-full transition ${form.isActive ? 'bg-success' : 'bg-gray-300'}`}
+          className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${form.isActive ? 'bg-primary' : 'bg-gray-300'}`}
         >
-          <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${form.isActive ? 'translate-x-6' : 'translate-x-1'}`} />
+          <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${form.isActive ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
         </button>
       </section>
     </div>

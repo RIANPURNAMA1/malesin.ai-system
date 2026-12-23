@@ -1,4 +1,4 @@
-import { Repeat, Plus, Trash2, Sparkles, FileText, Info, Clock } from 'lucide-react';
+import { FolderOpen, Plus, Trash2, Sparkles, FileText, Info } from 'lucide-react';
 import type { AgentEditor } from './useAgentEditor';
 import { FollowUpForm, FollowUpStepForm, DelayUnit } from './types';
 import { TEXTAREA_CLS, MAX_FOLLOWUP_STEPS } from './constants';
@@ -31,64 +31,73 @@ export default function FollowUpTab({ ed }: { ed: AgentEditor }) {
 
   return (
     <div className="space-y-6">
-      <section className="glass-card rounded-2xl p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10">
-              <Repeat className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-gray-900">Follow-up otomatis</h2>
-              <p className="mt-1 max-w-xl text-sm text-gray-500">
-                Kirim pesan susulan otomatis ketika pelanggan belum membalas pesan terakhir. Follow-up berhenti sendiri begitu pelanggan membalas.
-              </p>
-            </div>
+      {/* Pengaturan umum */}
+      <section className="divide-y divide-gray-200 rounded-lg border border-gray-200">
+        <div className="flex items-center justify-between gap-4 px-4 py-3">
+          <div>
+            <h3 className="text-sm font-semibold text-gray-900">Aktifkan follow-up</h3>
+            <p className="mt-0.5 text-xs text-gray-500">Berhenti sendiri begitu pelanggan membalas.</p>
           </div>
           <button
             type="button"
+            role="switch"
+            aria-checked={fu.enabled}
+            aria-label="Aktifkan follow-up"
             onClick={() => update({ enabled: !fu.enabled, ...(!fu.enabled && fu.steps.length === 0 ? { steps: presetSteps() } : {}) })}
-            className={`relative inline-flex h-7 w-12 flex-shrink-0 items-center rounded-full transition ${fu.enabled ? 'bg-success' : 'bg-gray-300'}`}
-            aria-pressed={fu.enabled}
+            className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition ${fu.enabled ? 'bg-primary' : 'bg-gray-300'}`}
             title={fu.enabled ? 'Nonaktifkan follow-up' : 'Aktifkan follow-up'}
           >
-            <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${fu.enabled ? 'translate-x-6' : 'translate-x-1'}`} />
+            <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${fu.enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
           </button>
         </div>
-
-        <div className="mt-5 flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-gray-50/60 px-4 py-3 text-sm text-gray-600">
-          <Clock className="h-4 w-4 text-gray-400" />
-          Kirim hanya antara jam
-          <select value={fu.sendStartHour} onChange={e => update({ sendStartHour: Number(e.target.value) })} className={INPUT_CLS}>
-            {HOURS.map(h => <option key={h} value={h}>{pad(h)}</option>)}
-          </select>
-          sampai
-          <select value={fu.sendEndHour} onChange={e => update({ sendEndHour: Number(e.target.value) })} className={INPUT_CLS}>
-            {HOURS.map(h => <option key={h} value={h}>{pad(h)}</option>)}
-          </select>
-          WIB
-          <span className="text-xs text-gray-400">(jam sama = 24 jam). Di luar jam ini, follow-up ditunda.</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div>
+            <h3 className="text-sm font-semibold text-gray-900">Jam kirim (WIB)</h3>
+            <p className="mt-0.5 text-xs text-gray-500">Di luar jam ini follow-up ditunda. Jam sama berarti 24 jam.</p>
+          </div>
+          <div className="flex items-center gap-2 text-sm text-gray-600">
+            <select aria-label="Jam mulai kirim" value={fu.sendStartHour} onChange={e => update({ sendStartHour: Number(e.target.value) })} className={INPUT_CLS}>
+              {HOURS.map(h => <option key={h} value={h}>{pad(h)}</option>)}
+            </select>
+            sampai
+            <select aria-label="Jam selesai kirim" value={fu.sendEndHour} onChange={e => update({ sendEndHour: Number(e.target.value) })} className={INPUT_CLS}>
+              {HOURS.map(h => <option key={h} value={h}>{pad(h)}</option>)}
+            </select>
+          </div>
         </div>
       </section>
 
-      <section className="glass-card rounded-2xl p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-gray-900">Jadwal follow-up</h2>
-          <span className="text-xs text-gray-400">{fu.steps.length}/{MAX_FOLLOWUP_STEPS}</span>
+      {fu.steps.length === 0 ? (
+        <section className="flex flex-col items-center px-4 py-14 text-center">
+          <div className="flex h-24 w-24 items-center justify-center rounded-3xl bg-gradient-to-br from-primary/5 to-primary/20">
+            <FolderOpen className="h-10 w-10 text-primary" strokeWidth={1.5} />
+          </div>
+          <h3 className="mt-4 text-base font-bold text-gray-900">Belum ada follow-up</h3>
+          <p className="mt-1 text-sm text-gray-500">Mulai dengan menambahkan pesan follow-up pertama.</p>
+          <button type="button" onClick={addStep} className="gradient-btn mt-4 rounded-lg px-3 py-2 text-xs">
+            <Plus className="h-4 w-4" /> Tambah follow-up
+          </button>
+          <button type="button" onClick={() => update({ steps: presetSteps() })} className="mt-3 text-xs font-medium text-primary hover:underline">
+            Pakai jadwal rekomendasi (1 jam, 1 hari, 3 hari)
+          </button>
+        </section>
+      ) : (
+      <section>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 className="text-sm font-bold text-gray-900">
+            Pesan follow-up <span className="ml-1 font-normal text-gray-500">{fu.steps.length}/{MAX_FOLLOWUP_STEPS}</span>
+          </h3>
+          {fu.steps.length < MAX_FOLLOWUP_STEPS && (
+            <button type="button" onClick={addStep} className="gradient-btn rounded-lg px-3 py-2 text-xs">
+              <Plus className="h-4 w-4" /> Tambah follow-up
+            </button>
+          )}
         </div>
 
-        {fu.steps.length === 0 && (
-          <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-            Belum ada jadwal.{' '}
-            <button type="button" onClick={() => update({ steps: presetSteps() })} className="font-medium text-primary hover:underline">
-              Pakai jadwal rekomendasi (1 jam, 1 hari, 3 hari)
-            </button>
-          </div>
-        )}
-
-        <div className="space-y-4">
+        <div className="space-y-3">
           {fu.steps.map((step, i) => (
-            <div key={step.id} className="rounded-xl border border-gray-200 bg-white p-4">
-              <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-gray-700">
+            <div key={step.id} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+              <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-2 text-sm text-gray-700">
                 <span className="font-semibold text-gray-900">Follow-up {i + 1}</span>
                 <span className="text-gray-400">·</span>
                 kirim
@@ -117,6 +126,7 @@ export default function FollowUpTab({ ed }: { ed: AgentEditor }) {
                 </button>
               </div>
 
+              <div className="p-4">
               <div className="mb-2 inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-xs font-medium">
                 {([
                   { mode: 'TEMPLATE', label: 'Pesan tetap', icon: FileText },
@@ -148,21 +158,15 @@ export default function FollowUpTab({ ed }: { ed: AgentEditor }) {
                   ? 'AI menulis pesan sesuai riwayat percakapan, Perilaku AI, dan Basis pengetahuan, mengikuti instruksi ini.'
                   : 'Dikirim persis seperti ditulis. {nama} diganti nama kontak (atau "Kak" bila nama tidak tersedia).'}
               </p>
+              </div>
             </div>
           ))}
         </div>
 
-        {fu.steps.length < MAX_FOLLOWUP_STEPS && (
-          <button
-            type="button"
-            onClick={addStep}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-dashed border-gray-300 px-4 py-2 text-sm font-medium text-gray-600 transition hover:border-primary/40 hover:text-primary"
-          >
-            <Plus className="h-4 w-4" /> Tambah follow-up
-          </button>
-        )}
+      </section>
+      )}
 
-        <ul className="mt-5 space-y-1.5 text-xs text-gray-500">
+        <ul className="space-y-1.5 text-xs text-gray-500">
           {[
             'Jeda dihitung dari pesan terakhir kita yang belum dibalas pelanggan (bukan dari follow-up sebelumnya).',
             'Berhenti otomatis saat pelanggan membalas, saat percakapan ditutup, atau saat admin mengambil alih.',
@@ -173,7 +177,6 @@ export default function FollowUpTab({ ed }: { ed: AgentEditor }) {
             </li>
           ))}
         </ul>
-      </section>
     </div>
   );
 }

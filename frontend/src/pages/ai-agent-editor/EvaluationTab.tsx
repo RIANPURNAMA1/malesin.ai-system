@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { BarChart3, History, MessageSquare, Info, RotateCcw } from 'lucide-react';
+import { MessageSquare, Info, RotateCcw } from 'lucide-react';
 import type { AgentEditor } from './useAgentEditor';
 import { aiAgentService } from '../../services/index';
 import { Spinner } from '../../components/ui/index';
@@ -23,7 +23,7 @@ function Score({ label, value, hint, suffix = '%', tone }: { label: string; valu
     : (tone === 'good-high' ? value >= 80 : value <= 15) ? 'text-success'
       : (tone === 'good-high' ? value >= 60 : value <= 30) ? 'text-amber-600' : 'text-danger';
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4" title={hint}>
+    <div className="rounded-lg border border-gray-200 bg-white p-4" title={hint}>
       <p className="flex items-center gap-1 text-xs text-gray-500">{label} <Info className="h-3 w-3 text-gray-300" /></p>
       <p className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>{value === null ? '—' : `${value}${suffix}`}</p>
     </div>
@@ -47,7 +47,7 @@ export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
   });
   if (!agentId) {
     return (
-      <section className="glass-card rounded-2xl p-6 text-sm text-gray-500">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5 text-sm text-gray-500">
         Simpan agent terlebih dahulu. Evaluasi muncul setelah agent membalas pelanggan.
       </section>
     );
@@ -58,15 +58,12 @@ export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
   return (
     <div className="space-y-6">
       {/* Ringkasan */}
-      <section className="glass-card rounded-2xl p-6">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
         <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10">
-              <BarChart3 className="h-5 w-5 text-primary" />
-            </div>
             <div>
-              <h2 className="text-base font-semibold text-gray-900">Kualitas jawaban AI</h2>
-              <p className="mt-1 max-w-xl text-sm text-gray-500">
+              <h3 className="text-sm font-semibold text-gray-900">Kualitas jawaban AI</h3>
+              <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-gray-500">
                 Dihitung dari balasan AI di chat asli. Skor adalah estimasi otomatis; arahkan kursor ke kartu untuk melihat cara hitungnya.
               </p>
             </div>
@@ -108,7 +105,7 @@ export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
             </div>
 
             {data.totals.replies === 0 ? (
-              <p className="mt-5 rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
+              <p className="mt-5 rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
                 Belum ada balasan yang bisa dievaluasi pada periode ini. Pencatatan evaluasi aktif untuk balasan AI mulai sekarang.
               </p>
             ) : (
@@ -142,21 +139,18 @@ export default function EvaluationTab({ ed }: { ed: AgentEditor }) {
       <LearningSuggestionsSection agentId={agentId} onKnowledgeChanged={ed.reloadDoc} />
 
       {/* Riwayat versi */}
-      <section className="glass-card rounded-2xl p-6">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
         <div className="mb-4 flex items-start gap-3">
-          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10">
-            <History className="h-5 w-5 text-primary" />
-          </div>
           <div>
-            <h2 className="text-base font-semibold text-gray-900">Riwayat perubahan perilaku AI</h2>
-            <p className="mt-1 max-w-xl text-sm text-gray-500">
+            <h3 className="text-sm font-semibold text-gray-900">Riwayat perubahan perilaku AI</h3>
+            <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-gray-500">
               Setiap kali agent disimpan, konfigurasinya dicatat sebagai versi baru. Bandingkan skor tiap versi dan pulihkan versi lama bila perlu.
             </p>
           </div>
         </div>
 
         {!versions.length ? (
-          <p className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
+          <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
             Riwayat mulai tercatat saat agent disimpan berikutnya.
           </p>
         ) : (

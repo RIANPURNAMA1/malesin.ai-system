@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Clock, Save, Loader2, Moon } from 'lucide-react';
+import { Save, Loader2, Moon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { AgentEditor } from './useAgentEditor';
 import { aiAgentService } from '../../services/index';
@@ -57,14 +57,14 @@ export default function ScheduleTab({ ed }: { ed: AgentEditor }) {
 
   if (!agentId) {
     return (
-      <section className="glass-card rounded-2xl p-6 text-sm text-gray-500">
+      <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5 text-sm text-gray-500">
         Simpan agent terlebih dahulu, lalu atur jadwal kerjanya di sini.
       </section>
     );
   }
   if (isError) return <LoadError error={error} onRetry={() => refetch()} what="jadwal kerja" />;
   if (isLoading || !form || !data) {
-    return <section className="glass-card rounded-2xl p-6"><Spinner className="mx-auto h-6 w-6 text-primary" /></section>;
+    return <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5"><Spinner className="mx-auto h-6 w-6 text-primary" /></section>;
   }
 
   const setDay = (i: number, patch: Partial<AiScheduleDay>) =>
@@ -72,15 +72,12 @@ export default function ScheduleTab({ ed }: { ed: AgentEditor }) {
   const dirty = JSON.stringify(form) !== JSON.stringify(data.config);
 
   return (
-    <section className="glass-card rounded-2xl p-6">
+    <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
       <div className="mb-5 flex items-start justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10">
-            <Clock className="h-5 w-5 text-primary" />
-          </div>
           <div>
-            <h2 className="text-base font-semibold text-gray-900">Jadwal kerja AI</h2>
-            <p className="mt-1 max-w-2xl text-sm text-gray-500">
+            <h3 className="text-sm font-semibold text-gray-900">Jadwal kerja AI</h3>
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-gray-500">
               AI hanya membalas chat dan mengirim follow-up di dalam jam kerja. Di luar jam kerja AI diam, dan chat ditangani admin manusia.
               Kalau jadwal dimatikan, AI aktif 24 jam.
             </p>
@@ -131,7 +128,7 @@ export default function ScheduleTab({ ed }: { ed: AgentEditor }) {
           </select>
         </div>
 
-        <div className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
+        <div className="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white">
           {DAY_ORDER.map(i => {
             const d = form.days[i];
             const note = describe(d);

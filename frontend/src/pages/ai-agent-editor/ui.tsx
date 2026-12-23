@@ -29,7 +29,7 @@ export function KnowledgeMediaAdder({
   };
 
   return (
-    <div className="mt-3 rounded-xl border border-dashed border-gray-200 bg-white/60 p-3">
+    <div className="mt-3 rounded-lg border border-dashed border-gray-200 bg-white/60 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
           <Upload className="w-3.5 h-3.5" />
@@ -94,26 +94,21 @@ export function KnowledgeMediaAdder({
 
 /** Panel info untuk section yang belum punya konfigurasi fungsional. */
 export function ScaffoldSection({
-  icon: Icon,
   title,
   description,
   items,
 }: {
-  icon: typeof Bot;
   title: string;
   description: string;
   items: string[];
 }) {
   return (
-    <section className="glass-card rounded-2xl p-6">
+    <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10">
-            <Icon className="h-5 w-5 text-primary" />
-          </div>
           <div>
-            <h2 className="text-base font-semibold text-gray-900">{title}</h2>
-            <p className="mt-1 max-w-xl text-sm text-gray-500">{description}</p>
+            <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
+            <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-gray-500">{description}</p>
           </div>
         </div>
         <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-700">
@@ -122,7 +117,7 @@ export function ScaffoldSection({
       </div>
       <ul className="mt-5 space-y-2.5">
         {items.map(item => (
-          <li key={item} className="flex items-start gap-2.5 rounded-xl border border-gray-100 bg-gray-50/60 px-3 py-2.5 text-sm text-gray-600">
+          <li key={item} className="flex items-start gap-2.5 rounded-lg border border-gray-100 bg-gray-50/60 px-3 py-2.5 text-sm text-gray-600">
             <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-gray-300" />
             {item}
           </li>
@@ -149,7 +144,7 @@ export function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <section id={`section-${id}`} className="scroll-mt-4 overflow-hidden rounded-xl border border-gray-200 bg-white">
+    <section id={`section-${id}`} className="scroll-mt-4 overflow-hidden rounded-lg border border-gray-200 bg-white">
       <button
         type="button"
         onClick={onToggle}
@@ -160,7 +155,7 @@ export function SectionCard({
           <Icon className="h-5 w-5 text-primary" />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+          <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
           <p className="text-sm text-gray-500">{description}</p>
         </div>
         {open ? <ChevronUp className="h-5 w-5 text-gray-500" /> : <ChevronDown className="h-5 w-5 text-gray-500" />}
@@ -189,7 +184,7 @@ export function LoadError({ error, onRetry, what }: { error: unknown; onRetry: (
   // 404 "Route ... not found" = endpoint belum ada di server (backend belum diperbarui).
   const routeMissing = res?.status === 404 && /^Route .* not found$/.test(msg);
   return (
-    <section className="glass-card rounded-2xl p-6 text-sm">
+    <section className="rounded-lg border border-gray-200 bg-white p-4 lg:p-5 text-sm">
       <p className="font-semibold text-red-600">Gagal memuat {what}.</p>
       <p className="mt-1 text-gray-600">
         {routeMissing
