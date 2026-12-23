@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { channelService } from '../services/index';
 import { conversationService } from '../services/conversation.service';
-import { Channel } from '../types';
-import ChannelSidebar from '../components/inbox/ChannelSidebar';
+import ChannelSidebar, { ChannelBar } from '../components/inbox/ChannelSidebar';
 import ConversationList from '../components/inbox/ConversationList';
 import ChatWindow from '../components/inbox/ChatWindow';
 import ContactDetailPanel from '../components/inbox/ContactDetailPanel';
-import { ExternalLink, MessageCircle, Instagram, Facebook, Smartphone } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { useInboxStore } from '../store/inbox.store';
 
 const steps = [
@@ -18,26 +15,11 @@ const steps = [
   { to: '/channels', img: 'https://chat.cekat.ai/assets/images/3dLink.png', title: '4. Connect AI agent to inbox', desc: 'Connect your AI agent and human agents to your platforms' },
 ];
 
-const channelIcons: Record<string, React.ReactNode> = {
-  WHATSAPP: <MessageCircle className="w-3.5 h-3.5" />,
-  WHATSAPP_UNOFFICIAL: <Smartphone className="w-3.5 h-3.5" />,
-  INSTAGRAM: <Instagram className="w-3.5 h-3.5" />,
-  FACEBOOK: <Facebook className="w-3.5 h-3.5" />,
-};
-
-const channelColors: Record<string, string> = {
-  WHATSAPP: 'bg-green-100 text-green-700',
-  WHATSAPP_UNOFFICIAL: 'bg-green-100 text-green-700',
-  INSTAGRAM: 'bg-pink-100 text-pink-700',
-  FACEBOOK: 'bg-blue-100 text-blue-700',
-};
-
 export default function InboxPage() {
   const { conversationId } = useParams();
   const navigate = useNavigate();
   const [showDetail, setShowDetail] = useState(false);
-  const { filters, setFilters, setActiveConversation } = useInboxStore();
-  const { data: channels } = useQuery({ queryKey: ['channels'], queryFn: channelService.list });
+  const { setActiveConversation } = useInboxStore();
 
   // Saat chat dibuka: hilangkan badge unread & tandai dibaca di server.
   useEffect(() => {
@@ -63,28 +45,8 @@ export default function InboxPage() {
       </div>
 
       {/* Mobile channel bar: hanya di daftar chat, supaya chat yang dibuka lebih lega */}
-      <div className={`${conversationId ? 'hidden' : 'flex'} lg:hidden items-center gap-1 px-3 py-2 bg-white border-b border-gray-200 overflow-x-auto scrollbar-none flex-shrink-0`}>
-        <button onClick={() => setFilters({ channelId: '' })}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
-            !filters.channelId ? 'text-white' : 'text-gray-600 bg-gray-100 hover:bg-gray-200'
-          }`}
-          style={!filters.channelId ? { background: '#0E3F96' } : undefined}>
-          <MessageCircle className="w-3.5 h-3.5" />
-          Semua kanal
-        </button>
-        {Array.isArray(channels) && channels.filter((ch: Channel) => ch.metadata?.hideFromInbox !== true).map((ch: Channel) => (
-          <button key={ch.id} onClick={() => setFilters({ channelId: ch.id })}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
-              filters.channelId === ch.id ? 'text-white' : 'text-gray-600 bg-gray-100 hover:bg-gray-200'
-            }`}
-            style={filters.channelId === ch.id ? { background: '#0E3F96' } : undefined}>
-            <span className={`w-5 h-5 rounded-md flex items-center justify-center ${channelColors[ch.type] || 'bg-gray-200 text-gray-500'}`}>
-              {channelIcons[ch.type]}
-            </span>
-            {ch.name}
-            {ch._count && <span className="text-xs opacity-70">{ch._count.conversations}</span>}
-          </button>
-        ))}
+      <div className={`${conversationId ? 'hidden' : 'block'} flex-shrink-0 lg:hidden`}>
+        <ChannelBar />
       </div>
 
       {/* Main content row - desktop side-by-side, mobile stacked */}
