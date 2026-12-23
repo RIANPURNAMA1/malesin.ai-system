@@ -599,6 +599,8 @@ model Broadcast {
   name            String
   message         String    @db.Text
   mediaUrl        String?   @db.Text
+  /// Template WA resmi: { name, language, params[] }; null = pesan bebas
+  template        Json?
   status          String    @default("DRAFT")
   /// Filter audiens: { consent, labelIds, sourceChannel, activeWithinDays, includeReview }
   audience        Json?

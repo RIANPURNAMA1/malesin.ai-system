@@ -29,6 +29,22 @@ export interface AudienceFilter {
   activeWithinDays?: number;
 }
 
+export interface WaTemplate {
+  name: string;
+  language: string;
+  category: string;
+  header: string;
+  body: string;
+  footer: string;
+  slots: string[];
+}
+
+export interface TemplateSelection {
+  name: string;
+  language: string;
+  params: string[];
+}
+
 export interface Broadcast {
   id: string;
   name: string;
@@ -71,6 +87,7 @@ export interface CampaignPayload {
   channelId: string;
   message: string;
   mediaUrl?: string | null;
+  template?: TemplateSelection | null;
   audience: AudienceFilter;
   settings: BroadcastSettings;
   scheduledAt?: string | null;
@@ -99,6 +116,7 @@ const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then(r => r.data.data)
 
 export const broadcastApi = {
   defaults: () => data<BroadcastSettings>(api.get('/broadcasts/defaults')),
+  templates: (channelId: string) => data<WaTemplate[]>(api.get('/broadcasts/templates', { params: { channelId } })),
   list: () => data<Broadcast[]>(api.get('/broadcasts')),
   get: (id: string) => data<Broadcast>(api.get(`/broadcasts/${id}`)),
   preview: (p: CampaignPayload) => data<PreviewResult>(api.post('/broadcasts/preview', p)),

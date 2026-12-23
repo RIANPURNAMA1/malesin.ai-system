@@ -226,6 +226,12 @@ export async function startSandboxSession(phone: string) {
   return res.data;
 }
 
+/** Template yang sudah disetujui Meta untuk akun ini (v1, sepasang dengan sendTemplate). */
+export async function listTemplates(accountId: string) {
+  const res = await http(V1_BASE).get('/whatsapp/templates', { params: { accountId, status: 'APPROVED' } });
+  return (res.data?.templates ?? []) as Array<{ name: string; language: string; status?: string; category?: string; components?: any[] }>;
+}
+
 /** Kirim template (membuka percakapan / di luar jendela 24 jam). */
 export async function sendTemplate(accountId: string, to: string, templateName: string, language: string, params: string[] = []) {
   const res = await http(V1_BASE).post('/inbox/conversations', {

@@ -5,6 +5,8 @@ import {
   BroadcastSettings, Eligibility, classifyContact, consentOf, normalizeSettings,
   normalizePhone, isValidPhone, validateContent, withConsent,
 } from './broadcast.policy';
+import * as zernio from '../channel/zernio.client';
+import { BroadcastTemplate, TemplateSelection, parseTemplate, renderTemplate } from './broadcast.template';
 
 export interface AudienceFilter {
   /** Hanya kontak yang pernah chat di kanal pengirim (disarankan untuk WA Unofficial). */
@@ -20,6 +22,8 @@ export interface CreateBroadcastDto {
   channelId: string;
   message: string;
   mediaUrl?: string | null;
+  /** Diisi = kirim sebagai template resmi (boleh di luar jendela 24 jam). */
+  template?: TemplateSelection | null;
   audience?: AudienceFilter;
   settings?: Partial<BroadcastSettings>;
   /** ISO; kosong = kirim sekarang. */
@@ -63,11 +67,25 @@ class BroadcastService {
     return channel;
   }
 
+  private async officialTemplates(companyId: string, channelId: string): Promise<BroadcastTemplate[]> {
+    const channel = await this.assertChannel(companyId, channelId);
+    const accountId = channel.type === 'WHATSAPP' ? zernio.zernioMeta(channel.metadata)?.zernioAccountId : undefined;
+    if (!accountId) throw createError('Template hanya tersedia untuk kanal WhatsApp resmi', 400);
+    const raw = await zernio.listTemplates(accountId).catch(err => {
+      throw createError(`Gagal mengambil template: ${err?.response?.data?.error ?? err.message}`, 502);
+    });
+    return raw.map(parseTemplate).filter((t): t is BroadcastTemplate => t !== null);
+  }
+
+  templates(companyId: string, channelId: string) {
+    return this.officialTemplates(companyId, channelId);
+  }
+
   /**
    * Hitung audiens + kelayakan tiap kontak (Eligible / Review / Suppressed).
    * Dipakai preview di UI dan saat campaign dibuat (snapshot penerima).
    */
-  async evaluateAudience(companyId: string, channelId: string, audience: AudienceFilter = {}, settingsRaw?: unknown, message = '') {
+  async evaluateAudience(companyId: string, channelId: string, audience: AudienceFilter = {}, settingsRaw?: unknown, message = '', isTemplate = false) {
     const channel = await this.assertChannel(companyId, channelId);
     const settings = normalizeSettings(settingsRaw);
     const convFilter: Prisma.ConversationWhereInput = {
@@ -99,7 +117,8 @@ class BroadcastService {
     }
 
     // Kanal resmi: pesan bebas hanya dalam 24 jam sejak pesan masuk terakhir.
-    const official = channel.type === 'WHATSAPP';
+    // Template resmi tidak terikat jendela 24 jam.
+    const official = channel.type === 'WHATSAPP' && !isTemplate;
     const lastInbound = new Map<string, Date>();
     if (official && ids.length) {
       const convs = await prisma.conversation.findMany({ where: { channelId, contactId: { in: ids } }, select: { id: true, contactId: true } });
@@ -145,8 +164,9 @@ class BroadcastService {
   }
 
   async preview(companyId: string, dto: CreateBroadcastDto) {
-    const { summary, settings, channel } = await this.evaluateAudience(companyId, dto.channelId, dto.audience, dto.settings, dto.message);
-    const content = validateContent(dto.message ?? '');
+    const { summary, settings, channel } = await this.evaluateAudience(companyId, dto.channelId, dto.audience, dto.settings, dto.message, !!dto.template);
+    // Isi template sudah direview Meta: saran konten tidak berlaku.
+    const content = dto.template ? { errors: [] as string[], warnings: [] as string[] } : validateContent(dto.message ?? '');
     const warnings = [...content.warnings];
     if (channel.type === 'WHATSAPP_UNOFFICIAL') {
       warnings.push('WhatsApp Unofficial (Baileys) berisiko lebih tinggi untuk broadcast. Gunakan hanya untuk kontak yang sudah memberi izin; WhatsApp Cloud API lebih disarankan.');
@@ -160,9 +180,22 @@ class BroadcastService {
 
   async create(companyId: string, userId: string, dto: CreateBroadcastDto) {
     if (!dto.name?.trim()) throw createError('Nama campaign wajib diisi', 400);
-    const { errors } = validateContent(dto.message ?? '');
-    if (errors.length) throw createError(errors.join(', '), 400);
-    const { evaluated, settings } = await this.evaluateAudience(companyId, dto.channelId, dto.audience, dto.settings, dto.message);
+    let message = (dto.message ?? '').trim();
+    let template: TemplateSelection | null = null;
+    if (dto.template) {
+      // Isi pesan diambil dari template di server, bukan dari kiriman klien.
+      const found = (await this.officialTemplates(companyId, dto.channelId))
+        .find(t => t.name === dto.template!.name && t.language === dto.template!.language);
+      if (!found) throw createError('Template tidak ditemukan atau belum disetujui', 400);
+      const params = (dto.template.params ?? []).map(p => String(p).replace(/\s+/g, ' ').trim());
+      if (params.length !== found.slots.length || params.some(p => !p)) throw createError('Semua variabel template wajib diisi', 400);
+      template = { name: found.name, language: found.language, params };
+      message = renderTemplate(found, params);
+    } else {
+      const { errors } = validateContent(message);
+      if (errors.length) throw createError(errors.join(', '), 400);
+    }
+    const { evaluated, settings } = await this.evaluateAudience(companyId, dto.channelId, dto.audience, dto.settings, message, !!template);
     const targets = evaluated.filter(e => e.status === 'ELIGIBLE' || (!settings.requireOptIn && e.status === 'REVIEW'));
     if (!targets.length) throw createError('Tidak ada kontak yang layak menerima campaign ini', 400);
 
@@ -176,8 +209,9 @@ class BroadcastService {
           channelId: dto.channelId,
           createdById: userId,
           name: dto.name.trim(),
-          message: dto.message.trim(),
-          mediaUrl: dto.mediaUrl?.trim() || null,
+          message,
+          mediaUrl: template ? null : dto.mediaUrl?.trim() || null,
+          ...(template ? { template: template as unknown as Prisma.InputJsonValue } : {}),
           status: dto.draft ? 'DRAFT' : 'SCHEDULED',
           audience: (dto.audience ?? {}) as Prisma.InputJsonValue,
           settings: settings as unknown as Prisma.InputJsonValue,

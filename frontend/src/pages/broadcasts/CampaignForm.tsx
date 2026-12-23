@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X, ShieldCheck, Users, MessageSquareText, CalendarClock, ImagePlus, Loader2, AlertTriangle, ChevronLeft, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { channelService, labelService, knowledgeFileService } from '../../services/index';
-import { broadcastApi, BroadcastSettings, CampaignPayload, AudienceFilter, PreviewResult, errMsg } from './api';
+import { broadcastApi, BroadcastSettings, CampaignPayload, AudienceFilter, PreviewResult, WaTemplate, errMsg } from './api';
 
 const INPUT = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20';
 const VARS = ['{{nama}}', '{{nama_depan}}'];
@@ -47,6 +47,17 @@ function Section({ icon: Icon, title, children }: { icon: typeof Users; title: s
   );
 }
 
+/** Pratinjau isi template; variabel yang belum diisi tetap tampil sebagai {{n}}. */
+function fillTemplate(t: WaTemplate, params: string[]) {
+  let i = 0;
+  const fill = (text: string) => {
+    const vars = [...new Set(text.match(/\{\{\s*\w+\s*\}\}/g) ?? [])];
+    const values = new Map(vars.map(v => [v, params[i++] || v]));
+    return text.replace(/\{\{\s*\w+\s*\}\}/g, v => values.get(v) ?? v);
+  };
+  return [fill(t.header), fill(t.body), t.footer].filter(Boolean).join('\n\n');
+}
+
 export default function CampaignForm({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const { data: channels = [] } = useQuery({ queryKey: ['channels'], queryFn: channelService.list });
@@ -67,6 +78,9 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [mode, setMode] = useState<'free' | 'template'>('free');
+  const [templateKey, setTemplateKey] = useState('');
+  const [params, setParams] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
@@ -76,10 +90,21 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
   const set = <K extends keyof BroadcastSettings>(k: K, v: BroadcastSettings[K]) => setSettings(s => (s ? { ...s, [k]: v } : s));
   const channel = waChannels.find(c => c.id === channelId);
 
+  const isTemplate = mode === 'template' && channel?.type === 'WHATSAPP';
+  const templates = useQuery({
+    queryKey: ['wa-templates', channelId], queryFn: () => broadcastApi.templates(channelId),
+    enabled: isTemplate, retry: false,
+  });
+  const template = isTemplate ? templates.data?.find(t => `${t.name}|${t.language}` === templateKey) : undefined;
+  const paramsFilled = !!template && template.slots.every((_, i) => params[i]?.trim());
+  const content = isTemplate ? (template ? fillTemplate(template, params) : '') : message;
+
   const payload = useMemo<CampaignPayload | null>(() => settings && channelId ? {
-    name, channelId, message, mediaUrl, audience, settings,
+    name, channelId, message: content, mediaUrl: isTemplate ? null : mediaUrl, audience, settings,
+    template: template ? { name: template.name, language: template.language, params: template.slots.map((_, i) => params[i] ?? '') }
+      : isTemplate ? { name: '', language: '', params: [] } : null,
     scheduledAt: scheduleMode === 'later' && scheduledAt ? new Date(scheduledAt).toISOString() : null,
-  } : null, [name, channelId, message, mediaUrl, audience, settings, scheduleMode, scheduledAt]);
+  } : null, [name, channelId, content, isTemplate, template, params, mediaUrl, audience, settings, scheduleMode, scheduledAt]);
 
   // Preview audiens + validasi konten (debounce 500ms).
   useEffect(() => {
@@ -124,10 +149,10 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const sample = message.replace(/\{\{\s*(nama|name)\s*\}\}/gi, 'Budi Santoso').replace(/\{\{\s*(nama_depan|first_name)\s*\}\}/gi, 'Budi');
-  const finalSample = settings?.appendOptOut && !/balas stop/i.test(sample) ? `${sample.trim()}\n\n${OPT_OUT_FOOTER}` : sample.trim();
+  const sample = content.replace(/\{\{\s*(nama|name)\s*\}\}/gi, 'Budi Santoso').replace(/\{\{\s*(nama_depan|first_name)\s*\}\}/gi, 'Budi');
+  const finalSample = !isTemplate && settings?.appendOptOut && !/balas stop/i.test(sample) ? `${sample.trim()}\n\n${OPT_OUT_FOOTER}` : sample.trim();
   const s = preview?.summary;
-  const canReview = !!payload && name.trim() && message.trim() && !preview?.errors.length && (s?.willSend ?? 0) > 0
+  const canReview = !!payload && name.trim() && content.trim() && (!isTemplate || paramsFilled) && !preview?.errors.length && (s?.willSend ?? 0) > 0
     && (scheduleMode === 'now' || !!scheduledAt);
 
   if (!settings) {
@@ -210,6 +235,45 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
               </Section>
 
               <Section icon={MessageSquareText} title="Pesan">
+                {channel?.type === 'WHATSAPP' && (
+                  <div className="flex gap-2">
+                    {(['free', 'template'] as const).map(m => (
+                      <button key={m} type="button" onClick={() => setMode(m)}
+                        className={`flex-1 rounded-lg border px-3 py-2 text-sm transition ${mode === m ? 'border-primary bg-primary/5 font-medium text-primary' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+                        {m === 'free' ? 'Pesan bebas (chat 24 jam terakhir)' : 'Template resmi (kapan saja)'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {isTemplate ? (
+                  <>
+                    {templates.isLoading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
+                    {templates.isError && <p className="text-xs text-red-600">{errMsg(templates.error)}</p>}
+                    {templates.data && !templates.data.length && (
+                      <p className="text-xs text-gray-500">Belum ada template yang disetujui. Buat template di WhatsApp Manager (Meta), tunggu disetujui, lalu muat ulang.</p>
+                    )}
+                    {!!templates.data?.length && (
+                      <label className="block text-xs font-medium text-gray-600">Template
+                        <select value={template ? templateKey : ''} onChange={e => { setTemplateKey(e.target.value); setParams([]); }} className={`${INPUT} mt-1`}>
+                          <option value="">Pilih template…</option>
+                          {templates.data.map(t => <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>{t.name} · {t.language} · {t.category}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    {template?.slots.map((slot, i) => (
+                      <label key={`${templateKey}-${i}`} className="block text-xs font-medium text-gray-600">{slot}
+                        <input value={params[i] ?? ''} placeholder="Teks, atau {{nama_depan}}"
+                          onChange={e => setParams(p => template.slots.map((_, j) => (j === i ? e.target.value : p[j] ?? '')))}
+                          className={`${INPUT} mt-1`} />
+                      </label>
+                    ))}
+                    <p className="text-xs text-gray-500">
+                      Meta menagih biaya per pesan template. Instruksi “Balas STOP” tidak ditambahkan otomatis, jadi cantumkan di template.
+                      Untuk menjangkau kontak yang belum pernah chat, matikan “Hanya kontak yang pernah chat di kanal ini”.
+                    </p>
+                  </>
+                ) : (
+                  <>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
                   Personalisasi:
                   {VARS.map(v => <button key={v} type="button" onClick={() => insertVar(v)} className="rounded bg-gray-100 px-2 py-0.5 font-mono text-gray-700 hover:bg-gray-200">{v}</button>)}
@@ -230,6 +294,8 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
                     <span className="flex-1 truncate text-xs text-gray-500">Gambar dikirim dengan pesan sebagai caption</span>
                     <button onClick={() => setMediaUrl(null)} className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500" aria-label="Hapus gambar"><Trash2 className="h-4 w-4" /></button>
                   </div>
+                )}
+                  </>
                 )}
               </Section>
 
@@ -276,7 +342,7 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
               <div className="rounded-xl border border-gray-200 bg-[#efeae2] p-4">
                 <p className="mb-2 text-xs font-medium text-gray-500">Pratinjau pesan</p>
                 <div className="ml-auto max-w-[90%] rounded-lg rounded-tr-none bg-[#d9fdd3] p-2 text-sm text-gray-800 shadow-sm">
-                  {mediaUrl && <img src={mediaUrl} alt="" className="mb-1.5 w-full rounded" />}
+                  {!isTemplate && mediaUrl && <img src={mediaUrl} alt="" className="mb-1.5 w-full rounded" />}
                   <p className="whitespace-pre-wrap break-words">{finalSample || '…'}</p>
                 </div>
               </div>

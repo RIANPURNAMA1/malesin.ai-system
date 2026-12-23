@@ -37,6 +37,7 @@ router.post('/contacts/import', admin, h(async (req, res) => {
 }));
 
 // --- Campaign ---
+router.get('/templates', admin, h(async (req, res) => success(res, await broadcastService.templates(req.user!.companyId, String(req.query.channelId ?? '')))));
 router.get('/', h(async (req, res) => {
   const list = await broadcastService.list(req.user!.companyId);
   success(res, list.map(b => ({ ...b, waitingReason: waitingReason.get(b.id) ?? null })));

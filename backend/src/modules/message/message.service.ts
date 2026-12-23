@@ -8,6 +8,14 @@ import { trackOutbound, MessageSource } from '../conversation/conversation-track
 
 const whatsappService = new WhatsAppService();
 
+interface SendOptions {
+  source: MessageSource;
+  aiAgentId?: string;
+  aiMeta?: Record<string, unknown>;
+  /** Kanal resmi: kirim template yang disetujui; `content` hanya dicatat di riwayat. */
+  template?: { name: string; language: string; params: string[] };
+}
+
 export class MessageService {
   async getMessages(conversationId: string, page = 1, limit = 50) {
     // Halaman 1 harus berisi pesan TERBARU (termasuk yang dikirim dari HP),
@@ -35,8 +43,8 @@ export class MessageService {
    */
   async sendMessage(companyId: string, conversationId: string, senderId: string | null, body: {
     type: string; content?: string; mediaUrl?: string; fileName?: string;
-  }, source: MessageSource | { source: MessageSource; aiAgentId?: string; aiMeta?: Record<string, unknown> } = 'SYSTEM') {
-    const opts: { source: MessageSource; aiAgentId?: string; aiMeta?: Record<string, unknown> } = typeof source === 'string' ? { source } : source;
+  }, source: MessageSource | SendOptions = 'SYSTEM') {
+    const opts: SendOptions = typeof source === 'string' ? { source } : source;
     const msgSource: MessageSource = senderId ? 'AGENT' : opts.source;
     // aiAgentId dipakai analytics untuk breakdown per AI Agent; aiMeta untuk Evaluasi AI.
     const metadata = {
@@ -75,7 +83,12 @@ export class MessageService {
           wamid = res.id;
         }
       } else {
-        if (type === 'TEXT' && content) {
+        if (opts.template) {
+          const { name, language, params } = opts.template;
+          const components = [{ type: 'body', parameters: params.map(text => ({ type: 'text', text })) }];
+          const res = await whatsappService.sendTemplateMessage(conversation.channelId, phone, name, language, components);
+          wamid = res.messages?.[0]?.id;
+        } else if (type === 'TEXT' && content) {
           const res = await whatsappService.sendTextMessage(conversation.channelId, phone, content);
           wamid = res.messages?.[0]?.id;
         } else if (type === 'IMAGE' && mediaUrl) {

@@ -4,8 +4,9 @@ import logger from '../../utils/logger';
 import { getIO } from '../../sockets/socket.server';
 import { MessageService } from '../message/message.service';
 import { ConversationService } from '../conversation/conversation.service';
+import type { TemplateSelection } from './broadcast.template';
 import { whatsAppUnofficialService } from '../channel/whatsapp-unofficial.service';
-import { buildMessage, classifyContact, insideSendWindow, normalizeSettings, withConsent } from './broadcast.policy';
+import { buildMessage, personalize, classifyContact, insideSendWindow, normalizeSettings, withConsent } from './broadcast.policy';
 
 /**
  * Smart Sending Engine. Satu pesan per tick per kanal, dengan alur:
@@ -92,7 +93,9 @@ async function processOne(b: Broadcast) {
 
   // Validasi ulang: izin bisa berubah sejak campaign dibuat.
   let lastInboundAt: Date | null = null;
-  if (channel.type === 'WHATSAPP') {
+  const template = b.template as TemplateSelection | null;
+  const windowBound = channel.type === 'WHATSAPP' && !template;
+  if (windowBound) {
     const last = await prisma.message.findFirst({
       where: { direction: 'INBOUND', conversation: { channelId: b.channelId, contactId: r.contactId } },
       orderBy: { sentAt: 'desc' },
@@ -100,7 +103,7 @@ async function processOne(b: Broadcast) {
     });
     lastInboundAt = last?.sentAt ?? null;
   }
-  const check = classifyContact(r.contact, { settings, officialChannel: channel.type === 'WHATSAPP', lastInboundAt });
+  const check = classifyContact(r.contact, { settings, officialChannel: windowBound, lastInboundAt });
   if (check.status === 'SUPPRESSED' || (check.status === 'REVIEW' && settings.requireOptIn)) {
     await prisma.$transaction([
       prisma.broadcastRecipient.update({ where: { id: r.id }, data: { status: 'SKIPPED', error: check.reason } }),
@@ -114,13 +117,17 @@ async function processOne(b: Broadcast) {
 
   try {
     const conversation = await conversationService.findOrCreateByContact(b.companyId, b.channelId, r.contactId);
-    const text = buildMessage(b.message, { name: r.contact.name, phone: r.phone }, settings);
+    const person = { name: r.contact.name, phone: r.phone };
+    // Template: teks mengikuti yang disetujui Meta, footer opt-out tidak bisa ditambahkan.
+    const text = template ? personalize(b.message, person) : buildMessage(b.message, person, settings);
     await messageService.sendMessage(
       b.companyId,
       conversation.id,
       null,
       b.mediaUrl ? { type: 'IMAGE', content: text, mediaUrl: b.mediaUrl } : { type: 'TEXT', content: text },
-      'BROADCAST'
+      template
+        ? { source: 'BROADCAST', template: { name: template.name, language: template.language, params: template.params.map(p => personalize(p, person)) } }
+        : 'BROADCAST'
     );
     const now = new Date();
     await prisma.$transaction([
