@@ -18,6 +18,8 @@ export interface ChannelSettings {
   // Perilaku balasan AI (metadata.aiBehavior)
   replyDelayMin: string;
   replyDelayMax: string;
+  /** Jarak antar chat (detik) saat banyak pesan masuk bersamaan. */
+  queueGap: string;
   typingIndicator: boolean;
   typingSpeed: string;
   humanTakeover: boolean;
@@ -36,6 +38,7 @@ export function readChannelSettings(ch: Channel): ChannelSettings {
   return {
     replyDelayMin: str(b.replyDelayMin, 2),
     replyDelayMax: str(b.replyDelayMax, 5),
+    queueGap: str(b.queueGap, 5),
     typingIndicator: b.typingIndicator !== false,
     typingSpeed: str(b.typingSpeed, 15),
     humanTakeover: b.humanTakeover !== false,
@@ -125,6 +128,7 @@ export default function ChannelSettingsModal({ channel, onClose }: { channel: Ch
           aiBehavior: {
             replyDelayMin: Math.max(0, Number(s.replyDelayMin) || 0),
             replyDelayMax: Math.max(Number(s.replyDelayMin) || 0, Number(s.replyDelayMax) || 0),
+            queueGap: Math.min(60, Math.max(0, Number(s.queueGap) || 0)),
             typingIndicator: s.typingIndicator,
             typingSpeed: Math.max(3, Number(s.typingSpeed) || 15),
             humanTakeover: s.humanTakeover,
@@ -190,6 +194,13 @@ export default function ChannelSettingsModal({ channel, onClose }: { channel: Ch
               <span className="text-xs text-gray-400">s/d</span>
               <input type="number" min={0} max={120} value={s.replyDelayMax} onChange={e => set('replyDelayMax', e.target.value)} className={FIELD} />
               <span className="text-xs text-gray-400">detik</span>
+            </div>
+          </Row>
+
+          <Row icon={Users} title="Antrean chat bersamaan" desc="Kalau beberapa pelanggan mengirim pesan bersamaan, AI mulai membalas satu per satu dengan jarak sekitar sekian detik. Isi 0 untuk membalas serentak.">
+            <div className="flex items-center gap-2">
+              <input type="number" min={0} max={60} value={s.queueGap} onChange={e => set('queueGap', e.target.value)} className={FIELD} />
+              <span className="whitespace-nowrap text-xs text-gray-400">detik per chat</span>
             </div>
           </Row>
 

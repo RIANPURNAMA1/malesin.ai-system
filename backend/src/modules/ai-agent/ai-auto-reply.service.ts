@@ -5,6 +5,7 @@ import { MessageService } from '../message/message.service';
 import { aiAgentService, AiReplyResult } from './ai-agent.service';
 import { extractImageUrls, splitImageUrls } from './ai-reply';
 import { AiBehavior, aiBehaviorOf, isAiPaused, setAiPaused } from './ai-takeover';
+import { reserveReplyTurn } from './ai-reply-queue';
 import { normalizeRoutingConfig, decideRouting } from './ai-routing.config';
 import { escalateConversation, applyRoutingRules, aiReplyLimitReached } from './ai-routing.service';
 import { whatsAppUnofficialService } from '../channel/whatsapp-unofficial.service';
@@ -152,6 +153,8 @@ const ESCALATION_REPLY =
 const conversationQueues = new Map<string, Promise<AutoReplyOutcome>>();
 const latestInputs = new Map<string, { seq: number; input: AutoReplyInput }>();
 let inputSeq = 0;
+/** Percakapan yang sudah melewati antrean kanal tapi digantikan pesan lebih baru: gilirannya diteruskan. */
+const passedTurns = new Set<string>();
 
 /** Jendela penggabungan pesan beruntun (pelanggan sering mengirim 2–3 pesan). */
 const BURST_WINDOW_MS = 1_200;
@@ -212,7 +215,7 @@ class AiAutoReplyService {
       if (latest && latest.seq > mySeq) return skipped('superseded');
       const current = latest?.input ?? input;
       try {
-        return await this.handle(current);
+        return await this.handle(current, latest?.seq ?? mySeq);
       } finally {
         emitAiReplying(current, false);
       }
@@ -227,12 +230,13 @@ class AiAutoReplyService {
       if (conversationQueues.get(conversationId) === next) {
         conversationQueues.delete(conversationId);
         latestInputs.delete(conversationId);
+        passedTurns.delete(conversationId);
       }
     }
   }
 
-  private async handle(input: AutoReplyInput): Promise<AutoReplyOutcome> {
-    const startedAt = Date.now();
+  private async handle(input: AutoReplyInput, seq: number): Promise<AutoReplyOutcome> {
+    let startedAt = Date.now();
     const text = input.text?.trim();
     if (!text) return { replied: false, reason: 'no-text', imagesSent: 0, imagesFailed: 0 };
     if (input.remoteJid && /@(g\.us|broadcast)$/i.test(input.remoteJid)) {
@@ -281,6 +285,23 @@ class AiAutoReplyService {
     }
     if (isAiPaused(conversation?.metadata)) {
       return { replied: false, reason: 'human-takeover', imagesSent: 0, imagesFailed: 0 };
+    }
+
+    // --- Antrean kanal: chat yang masuk bersamaan dibalas bergiliran ---
+    const behavior = aiBehaviorOf(channel.metadata);
+    const waitMs = passedTurns.delete(input.conversationId) ? 0 : reserveReplyTurn(channel.id, behavior.queueGap);
+    if (waitMs > 0) {
+      logger.info('AI auto-reply menunggu giliran', { conversationId: input.conversationId, waitMs: Math.round(waitMs) });
+      await sleep(waitMs);
+      // Pelanggan menambah pesan selama menunggu: jawab yang terbaru saja, tanpa antre ulang.
+      if ((latestInputs.get(input.conversationId)?.seq ?? seq) > seq) {
+        passedTurns.add(input.conversationId);
+        return skipped('superseded');
+      }
+      // Selama menunggu, admin bisa saja sudah mengambil alih chat ini.
+      const fresh = await prisma.conversation.findUnique({ where: { id: input.conversationId }, select: { metadata: true } });
+      if (isAiPaused(fresh?.metadata)) return skipped('human-takeover');
+      startedAt = Date.now();
     }
 
     // --- Orkestrasi: agent aktif percakapan / serah terima ke agent spesialis ---
@@ -339,7 +360,7 @@ class AiAutoReplyService {
       conversationId: input.conversationId,
       target: (conversation?.contact.metadata as { whatsappId?: string } | null)?.whatsappId || conversation?.contact.phone || null,
       lid: (conversation?.contact.metadata as { lid?: string } | null)?.lid ?? null,
-      behavior: aiBehaviorOf(channel.metadata),
+      behavior,
       startedAt,
     });
     pacer.begin();

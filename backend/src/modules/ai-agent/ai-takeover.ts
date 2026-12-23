@@ -7,6 +7,8 @@ export interface AiBehavior {
   /** Jeda acak (detik) sejak pesan masuk sebelum AI mulai membalas. */
   replyDelayMin: number;
   replyDelayMax: number;
+  /** Jarak (detik) antar percakapan saat banyak chat masuk bersamaan. 0 = balas serentak. */
+  queueGap: number;
   /** Tampilkan "sedang mengetik..." di WhatsApp sebelum tiap balasan dikirim. */
   typingIndicator: boolean;
   /** Kecepatan mengetik (karakter/detik) untuk menghitung lama animasi mengetik. */
@@ -30,6 +32,7 @@ export function aiBehaviorOf(channelMetadata: unknown): AiBehavior {
   return {
     replyDelayMin,
     replyDelayMax: Math.max(replyDelayMin, num(b.replyDelayMax, 5, 0, 120)),
+    queueGap: num(b.queueGap, 5, 0, 60),
     typingIndicator: b.typingIndicator !== false,
     typingSpeed: num(b.typingSpeed, 15, 3, 100),
     humanTakeover: b.humanTakeover !== false,
