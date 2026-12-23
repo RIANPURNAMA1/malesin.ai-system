@@ -664,6 +664,8 @@ model Pipeline {
   lostAfterDays   Int      @default(7)
   /// Verifikasi bukti bayar: { enabled, amounts[{label,amount}], tolerance, maxAgeDays, receivers[], visionModel }
   paymentProofConfig Json?
+  /// Kolom kustom deal: [{ id, name, type: TEXT|NUMBER|DATE|SELECT|CHECKBOX, options[] }]
+  customFields    Json?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -715,6 +717,8 @@ model Deal {
   aiSuggestion    Json?
   /// Dipindah manual → AI tidak memindahkan otomatis sampai waktu ini.
   aiLockedUntil   DateTime?
+  /// Isi kolom kustom: { [fieldId]: string | number | boolean }
+  customValues    Json?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, Loader2, ReceiptText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { crmApi, Pipeline, Stage, AutoMode, PaymentProofConfig, AUTO_MODE_LABEL, AUTO_RULE_LABEL, errMsg } from './api';
+import CustomFieldsEditor, { fromDrafts, toDrafts } from './CustomFieldsEditor';
 
 const INPUT = 'w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-primary/50 focus:outline-none';
 type Draft = Partial<Stage> & { key: string };
@@ -19,11 +20,12 @@ export default function PipelineSettings({ pipeline, onClose }: { pipeline: Pipe
     enabled: false, amounts: [], tolerance: 0, maxAgeDays: 3, receivers: [], visionModel: null,
     ...(pipeline.paymentProofConfig ?? {}),
   });
+  const [fields, setFields] = useState(() => toDrafts(pipeline.customFields));
   const [stages, setStages] = useState<Draft[]>(pipeline.stages.map(s => ({ ...s, key: s.id })));
 
   const save = useMutation({
     mutationFn: async () => {
-      await crmApi.updatePipeline(pipeline.id, { name, autoMode, autoCreateDeals: autoCreate, lostAfterDays: lostDays, paymentProofConfig: proof, ...(isDefault ? { isDefault: true } : {}) });
+      await crmApi.updatePipeline(pipeline.id, { name, autoMode, autoCreateDeals: autoCreate, lostAfterDays: lostDays, paymentProofConfig: proof, customFields: fromDrafts(fields), ...(isDefault ? { isDefault: true } : {}) });
       await crmApi.saveStages(pipeline.id, stages.map(({ key, ...s }) => { void key; return s; }));
     },
     onSuccess: () => {
@@ -125,6 +127,8 @@ export default function PipelineSettings({ pipeline, onClose }: { pipeline: Pipe
               <p className="text-[11px] text-gray-500">Penerima cocok bila nama atau nomor rekeningnya sama. Provider harus OpenAI, Claude, atau Gemini. Groq dan model gpt-oss tidak bisa membaca gambar.</p>
             </fieldset>
           </div>
+
+          <CustomFieldsEditor fields={fields} onChange={setFields} />
 
           <div>
             <div className="mb-2 flex items-center justify-between">

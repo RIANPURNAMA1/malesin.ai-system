@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NavLink, useSearchParams } from 'react-router-dom';
-import { Plus, Search, Settings2, Sparkles, AlertTriangle, Loader2, Bot } from 'lucide-react';
+import { Plus, Search, Settings2, Sparkles, AlertTriangle, Loader2, Bot, Columns3, Table2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { userService } from '../services/index';
 import { useAuthStore } from '../store/auth.store';
 import { useSocketStore } from '../store/socket.store';
 import { Avatar } from '../components/ui/index';
-import { crmApi, Deal, Stage, AUTO_MODE_LABEL, shortRupiah, ago, errMsg } from './crm/api';
+import { crmApi, Deal, DealPatch, Stage, AUTO_MODE_LABEL, shortRupiah, ago, errMsg } from './crm/api';
 import DealPanel from './crm/DealPanel';
+import DealTable from './crm/DealTable';
 import PipelineSettings from './crm/PipelineSettings';
 import NewDealModal from './crm/NewDealModal';
 import ClosingReviewBar from './crm/ClosingReviewBar';
@@ -71,6 +72,8 @@ export default function PipelinePage() {
     setOpenIdState(id);
     if (!id && params.has('deal')) setParams({}, { replace: true });
   };
+  const [view, setViewState] = useState<'board' | 'table'>(() => (localStorage.getItem('crm-view') === 'table' ? 'table' : 'board'));
+  const setView = (v: 'board' | 'table') => { setViewState(v); localStorage.setItem('crm-view', v); };
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newDeal, setNewDeal] = useState<{ stageId?: string } | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -115,6 +118,25 @@ export default function PipelinePage() {
     onSettled: () => qc.invalidateQueries({ queryKey: ['crm-board'] }),
   });
 
+  // Ubah langsung di sel tabel; hanya bagian yang berubah yang dikirim.
+  const patch = useMutation({
+    mutationFn: ({ deal, body }: { deal: Deal; body: DealPatch }) => crmApi.updateDeal(deal.id, body),
+    onMutate: async ({ deal, body }) => {
+      await qc.cancelQueries({ queryKey: boardKey });
+      const { customValues, ...rest } = body;
+      qc.setQueryData<Deal[]>(boardKey, list => list?.map(d => (d.id !== deal.id ? d : {
+        ...d, ...rest,
+        ...(body.ownerId !== undefined ? { owner: users.find(u => u.id === body.ownerId) ?? null } : {}),
+        ...(customValues ? { customValues: Object.fromEntries(Object.entries({ ...d.customValues, ...customValues }).filter(([, v]) => v !== null)) as Deal['customValues'] } : {}),
+      })));
+    },
+    onError: e => toast.error(errMsg(e)),
+    onSettled: (_r, _e, { deal }) => {
+      qc.invalidateQueries({ queryKey: ['crm-board'] });
+      qc.invalidateQueries({ queryKey: ['deal', deal.id] });
+    },
+  });
+
   const create = useMutation({
     mutationFn: (name: string) => crmApi.createPipeline(name),
     onSuccess: p => { qc.invalidateQueries({ queryKey: ['crm-pipelines'] }); setPipelineId(p.id); },
@@ -133,14 +155,18 @@ export default function PipelinePage() {
   const won = deals.filter(d => d.status === 'WON');
   const decided = deals.filter(d => d.status !== 'OPEN').length;
 
+  const moveTo = (deal: Deal, stage: Stage) => {
+    if (deal.stageId === stage.id) return;
+    if (stage.kind === 'LOST') return setLostDrop({ dealId: deal.id, stage });
+    move.mutate({ dealId: deal.id, stageId: stage.id });
+  };
+
   const onDrop = (stage: Stage, e: React.DragEvent) => {
     e.preventDefault();
     setDragOver(null);
     const dealId = e.dataTransfer.getData('text/deal');
     const deal = deals.find(d => d.id === dealId);
-    if (!deal || deal.stageId === stage.id) return;
-    if (stage.kind === 'LOST') return setLostDrop({ dealId, stage });
-    move.mutate({ dealId, stageId: stage.id });
+    if (deal) moveTo(deal, stage);
   };
 
   return (
@@ -157,6 +183,14 @@ export default function PipelinePage() {
             <span className="flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs text-violet-600"><Bot className="h-3.5 w-3.5" />{AUTO_MODE_LABEL[pipeline.autoMode].label}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg border border-gray-300 p-0.5" role="group" aria-label="Tampilan">
+              {([['board', 'Kanban', Columns3], ['table', 'Tabel', Table2]] as const).map(([v, label, Icon]) => (
+                <button key={v} aria-pressed={view === v} onClick={() => setView(v)}
+                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition ${view === v ? 'bg-primary/10 font-medium text-primary' : 'text-gray-500 hover:text-gray-800'}`}>
+                  <Icon className="h-4 w-4" />{label}
+                </button>
+              ))}
+            </div>
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Cari deal / kontak" className="w-48 rounded-lg border border-gray-300 py-1.5 pl-8 pr-3 text-sm focus:border-primary/50 focus:outline-none" />
@@ -176,12 +210,16 @@ export default function PipelinePage() {
           <span><b className="text-gray-800">{open.length}</b> deal terbuka · {shortRupiah(open.reduce((s, d) => s + d.value, 0))}</span>
           <span><b className="text-emerald-600">{won.length}</b> closing (30 hari) · {shortRupiah(won.reduce((s, d) => s + d.value, 0))}</span>
           <span>Win rate {decided ? Math.round((won.length / decided) * 100) : 0}%</span>
-          <span className="text-gray-400">Seret kartu untuk memindah tahap</span>
+          <span className="text-gray-400">{view === 'board' ? 'Seret kartu untuk memindah tahap' : 'Klik isi sel untuk mengubah. Closing dan batal: 30 hari terakhir'}</span>
         </div>
 
         <ClosingReviewBar pipelineId={pipeline.id} onOpen={setOpenId} />
 
-        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto bg-gray-50 p-4">
+        {view === 'table' && (
+          <DealTable key={pipeline.id} pipeline={pipeline} deals={deals} users={users} isAdmin={isAdmin} onOpen={setOpenId}
+            onMove={moveTo} onPatch={(deal, body) => patch.mutate({ deal, body })} />
+        )}
+        {view === 'board' && <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto bg-gray-50 p-4">
           {columns.map(({ stage, list, value }) => (
             <div key={stage.id}
               onDragOver={e => { e.preventDefault(); setDragOver(stage.id); }}
@@ -209,7 +247,7 @@ export default function PipelinePage() {
               </div>
             </div>
           ))}
-        </div>
+        </div>}
       </div>
 
       {openId && (

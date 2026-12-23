@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { X, Loader2, MessageCircle, Bot, Cpu, User, Sparkles, Trash2, Check, Trophy, Ban } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { crmApi, DealActivity, Stage, rupiah, errMsg } from './api';
+import { crmApi, CustomValue, DealActivity, Stage, rupiah, errMsg } from './api';
+import CustomFieldInput from './CustomFieldInput';
 import LostReasonModal from './LostReasonModal';
 
 const INPUT = 'w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-primary/50 focus:outline-none';
@@ -44,6 +45,8 @@ export default function DealPanel({ id, users, isAdmin, onClose }: {
   const navigate = useNavigate();
   const { data: deal, isLoading } = useQuery({ queryKey: ['deal', id], queryFn: () => crmApi.deal(id) });
   const [form, setForm] = useState({ title: '', value: '', ownerId: '', expectedCloseAt: '' });
+  /** Hanya kolom kustom yang diubah tapi belum disimpan. */
+  const [custom, setCustom] = useState<Record<string, CustomValue | null>>({});
   const [note, setNote] = useState('');
   const [lostTarget, setLostTarget] = useState<Stage | null>(null);
 
@@ -53,6 +56,8 @@ export default function DealPanel({ id, users, isAdmin, onClose }: {
       expectedCloseAt: deal.expectedCloseAt ? deal.expectedCloseAt.slice(0, 10) : '',
     });
   }, [deal]);
+
+  useEffect(() => setCustom({}), [id]);
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['deal', id] });
@@ -64,8 +69,9 @@ export default function DealPanel({ id, users, isAdmin, onClose }: {
       title: form.title, value: Number(form.value.replace(/\D/g, '')) || 0,
       ...(isAdmin ? { ownerId: form.ownerId || null } : {}),
       expectedCloseAt: form.expectedCloseAt ? new Date(`${form.expectedCloseAt}T12:00:00`).toISOString() : null,
+      ...(Object.keys(custom).length ? { customValues: custom } : {}),
     }),
-    onSuccess: () => { refresh(); toast.success('Deal disimpan'); }, onError,
+    onSuccess: () => { setCustom({}); refresh(); toast.success('Deal disimpan'); }, onError,
   });
   const move = useMutation({ mutationFn: (p: { stageId: string; reason?: string }) => crmApi.move(id, p.stageId, p.reason), onSuccess: refresh, onError });
   const suggestion = useMutation({ mutationFn: (accept: boolean) => crmApi.suggestion(id, accept), onSuccess: refresh, onError });
@@ -81,8 +87,11 @@ export default function DealPanel({ id, users, isAdmin, onClose }: {
   const lost = stages.find(s => s.kind === 'LOST');
   const toStage = (s: Stage) => (s.kind === 'LOST' ? setLostTarget(s) : move.mutate({ stageId: s.id }));
   const sug = deal.aiSuggestion;
+  const fields = deal.pipeline.customFields ?? [];
+  const saved = (fieldId: string) => deal.customValues?.[fieldId] ?? null;
   const dirty = form.title !== deal.title || (Number(form.value.replace(/\D/g, '')) || 0) !== deal.value
-    || (form.ownerId || null) !== deal.ownerId || form.expectedCloseAt !== (deal.expectedCloseAt?.slice(0, 10) ?? '');
+    || (form.ownerId || null) !== deal.ownerId || form.expectedCloseAt !== (deal.expectedCloseAt?.slice(0, 10) ?? '')
+    || Object.entries(custom).some(([k, v]) => v !== saved(k));
 
   return (
     <div className="flex h-full flex-col">
@@ -157,6 +166,13 @@ export default function DealPanel({ id, users, isAdmin, onClose }: {
               {deal.owner && !users.some(u => u.id === deal.owner!.id) && <option value={deal.owner.id}>{deal.owner.name}</option>}
             </select>
           </label>
+          {fields.map(f => (
+            <label key={f.id} className={f.type === 'CHECKBOX' ? 'flex items-center gap-2 self-end py-2' : ''}>
+              {f.type !== 'CHECKBOX' && f.name}
+              <CustomFieldInput field={f} value={f.id in custom ? custom[f.id] : saved(f.id)} onChange={v => setCustom(c => ({ ...c, [f.id]: v }))} className={`${INPUT} mt-1`} />
+              {f.type === 'CHECKBOX' && f.name}
+            </label>
+          ))}
         </div>
         <div className="flex items-center justify-between">
           <button onClick={() => analyze.mutate()} disabled={analyze.isPending || deal.status !== 'OPEN'} className="flex items-center gap-1 text-xs text-violet-600 hover:underline disabled:text-gray-400 disabled:no-underline">

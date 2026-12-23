@@ -1,6 +1,7 @@
 import { Prisma, Deal, PipelineStage } from '@prisma/client';
 import prisma from '../../config/database';
 import { normalizePaymentProofConfig } from './payment-proof.config';
+import { mergeValues, normalizeFields, readFields, readValues } from './custom-fields';
 import { createError } from '../../middlewares/error.middleware';
 import { getIO } from '../../sockets/socket.server';
 
@@ -135,8 +136,9 @@ export const pipelineService = {
     });
   },
 
-  async update(companyId: string, id: string, dto: { name?: string; autoMode?: string; autoCreateDeals?: boolean; lostAfterDays?: number; isDefault?: boolean; paymentProofConfig?: unknown }) {
-    await ownedPipeline(companyId, id);
+  async update(companyId: string, id: string, dto: { name?: string; autoMode?: string; autoCreateDeals?: boolean; lostAfterDays?: number; isDefault?: boolean; paymentProofConfig?: unknown; customFields?: unknown }) {
+    const current = await ownedPipeline(companyId, id);
+    const customFields = dto.customFields === undefined ? undefined : normalizeFields(dto.customFields, readFields(current.customFields));
     if (dto.autoMode && !['AUTO', 'SUGGEST', 'MANUAL'].includes(dto.autoMode)) throw createError('Mode otomasi tidak valid', 400);
     const lost = dto.lostAfterDays === undefined ? undefined : Math.max(0, Math.min(365, Math.round(Number(dto.lostAfterDays) || 0)));
     return prisma.$transaction(async tx => {
@@ -151,6 +153,7 @@ export const pipelineService = {
           ...(lost !== undefined ? { lostAfterDays: lost } : {}),
           ...(dto.isDefault ? { isDefault: true } : {}),
           ...(dto.paymentProofConfig !== undefined ? { paymentProofConfig: normalizePaymentProofConfig(dto.paymentProofConfig) as unknown as Prisma.InputJsonValue } : {}),
+          ...(customFields ? { customFields: customFields as unknown as Prisma.InputJsonValue } : {}),
         },
         include: { stages: stagesOrder },
       });
@@ -325,7 +328,7 @@ export const pipelineService = {
     };
   },
 
-  async updateDeal(v: Viewer, id: string, dto: { title?: string; value?: number; ownerId?: string | null; expectedCloseAt?: string | null }) {
+  async updateDeal(v: Viewer, id: string, dto: { title?: string; value?: number; ownerId?: string | null; expectedCloseAt?: string | null; customValues?: unknown }) {
     const deal = await ownedDeal(v, id);
     if (dto.ownerId !== undefined && v.role !== 'AGENT') await assertUser(v.companyId, dto.ownerId);
     const changes: string[] = [];
@@ -334,6 +337,11 @@ export const pipelineService = {
     if (dto.value !== undefined && Math.round(Number(dto.value) || 0) !== deal.value) { data.value = Math.max(0, Math.round(Number(dto.value) || 0)); changes.push('nilai'); }
     if (dto.ownerId !== undefined && v.role !== 'AGENT' && dto.ownerId !== deal.ownerId) { data.ownerId = dto.ownerId || null; changes.push('pemilik'); }
     if (dto.expectedCloseAt !== undefined) { data.expectedCloseAt = dto.expectedCloseAt ? new Date(dto.expectedCloseAt) : null; changes.push('perkiraan closing'); }
+    if (dto.customValues !== undefined) {
+      const pipeline = await prisma.pipeline.findUniqueOrThrow({ where: { id: deal.pipelineId }, select: { customFields: true } });
+      const { values, changed } = mergeValues(readFields(pipeline.customFields), readValues(deal.customValues), dto.customValues);
+      if (changed.length) { data.customValues = values; changes.push(...changed); }
+    }
     if (!changes.length) return deal;
     const [updated] = await prisma.$transaction([
       prisma.deal.update({ where: { id }, data }),
