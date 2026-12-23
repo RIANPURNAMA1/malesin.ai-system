@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Send, BookOpen, CheckCircle2, AlertCircle, Image, Loader2, Zap, Bot, RotateCcw, Sparkles } from 'lucide-react';
 import type { AgentEditor } from './useAgentEditor';
 import type { ChatTurn } from './types';
+import { WA_RE } from '../../utils/waText';
 
 /** Animasi lokal untuk panel uji chat. */
 const STYLES = `
@@ -19,7 +20,6 @@ const MAX_TURNS = 20;
 
 /** Potongan teks berformat WhatsApp: *tebal*, _miring_, ~coret~, ```kode```. */
 type Seg = { text: string; cls?: string };
-const WA_RE = /```([\s\S]+?)```|(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])|(?<![\w_])_(?!\s)([^_\n]+?)(?<!\s)_(?![\w_])|(?<![\w~])~(?!\s)([^~\n]+?)(?<!\s)~(?![\w~])/g;
 
 function parseWa(text: string): Seg[] {
   const segs: Seg[] = [];

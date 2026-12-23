@@ -60,7 +60,7 @@ export default function AiAgentSwitcher({ conversationId, state }: { conversatio
       </button>
 
       {open && (
-        <div className="absolute right-0 z-30 mt-1 w-64 rounded-xl border border-gray-200 bg-white p-1 text-sm shadow-lg">
+        <div className="absolute left-0 z-30 mt-1 w-64 rounded-xl border border-gray-200 bg-white p-1 text-sm shadow-lg">
           <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-gray-400">Ditangani oleh</p>
           <button type="button" onClick={() => change.mutate(null)} disabled={change.isPending}
             className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-gray-700 hover:bg-gray-50">
