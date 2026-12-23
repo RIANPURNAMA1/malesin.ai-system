@@ -37,6 +37,9 @@ export interface DealDetail extends Deal {
   stage: Stage; pipeline: Pipeline; activities: DealActivity[]; conversationId: string | null;
 }
 
+export interface ClosingRow { id: string; title: string; reason: string | null; contact: { name: string; phone: string | null } }
+export interface ClosingReview { pending: ClosingRow[]; missed: ClosingRow[]; wonStageId?: string }
+
 const d = <T,>(p: Promise<{ data: { data: T } }>) => p.then(r => r.data.data);
 
 export const crmApi = {
@@ -57,6 +60,8 @@ export const crmApi = {
     d<Deal>(api.patch(`/crm/deals/${id}`, body)),
   move: (id: string, stageId: string, lostReason?: string) => d<Deal>(api.post(`/crm/deals/${id}/move`, { stageId, lostReason })),
   suggestion: (id: string, accept: boolean) => d<{ accepted: boolean }>(api.post(`/crm/deals/${id}/suggestion`, { accept })),
+  closingReview: (pipelineId: string) => d<ClosingReview>(api.get(`/crm/pipelines/${pipelineId}/closing-review`)),
+  dismissClosing: (id: string) => api.post(`/crm/deals/${id}/dismiss-closing`),
   note: (id: string, text: string) => d<DealActivity>(api.post(`/crm/deals/${id}/notes`, { text })),
   analyze: (id: string) => d<DealDetail>(api.post(`/crm/deals/${id}/analyze`)),
   deleteDeal: (id: string) => api.delete(`/crm/deals/${id}`),

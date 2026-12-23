@@ -13,7 +13,7 @@ export interface AiChatMessage {
   content: string;
   /** Pesan system yang isinya tetap antar panggilan: batas akhir bagian yang boleh di-cache provider. */
   cache?: boolean;
-  /** Gambar yang ikut dikirim (hanya untuk pesan user; provider tanpa vision menolaknya). */
+  /** Gambar atau PDF (mimeType application/pdf) yang ikut dikirim (hanya untuk pesan user; provider tanpa vision menolaknya). */
   images?: { mimeType: string; data: string }[];
 }
 

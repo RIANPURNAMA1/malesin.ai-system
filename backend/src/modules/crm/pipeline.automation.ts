@@ -5,7 +5,7 @@ import { decrypt } from '../../utils/encryption';
 import { aiProviderService } from '../ai-provider/ai-provider.service';
 import { backgroundModelOf } from '../ai-agent/ai-token-saver.config';
 import { getIO } from '../../sockets/socket.server';
-import { changeStage, ensureDefaultPipeline, emitDeal } from './pipeline.service';
+import { AUTO_LOST_REASON, changeStage, ensureDefaultPipeline, emitDeal } from './pipeline.service';
 
 /**
  * Otomasi pipeline:
@@ -14,7 +14,8 @@ import { changeStage, ensureDefaultPipeline, emitDeal } from './pipeline.service
  * - Pembacaan AI: setelah percakapan diam 2 menit / 5 pesan baru. Keyakinan
  *   ≥ 80% & maju ≤ 2 tahap → pindah otomatis; 50–80% atau menuju Menang/Kalah → saran.
  * Pengaman: hanya maju otomatis, Menang tidak pernah oleh AI, deal yang dipindah
- * manual dikunci dari AI 24 jam, dan semua tercatat di riwayat.
+ * manual dikunci dari AI 24 jam, deal dengan saran closing yang belum dijawab
+ * tidak dibatalkan otomatis, dan semua tercatat di riwayat.
  */
 const AI_DEBOUNCE_MS = 2 * 60_000;
 const AI_BURST = 5;
@@ -184,6 +185,9 @@ export async function classifyDeal(dealId: string) {
     await changeStage(fresh, target, 'AI', { message: reason, metadata: { confidence, evidence } });
     return;
   }
+  const pending = fresh.aiSuggestion as { stageId?: string; proof?: unknown } | null;
+  // Saran yang sama tidak diulang; saran closing dari bukti bayar tidak ditimpa tebakan dari teks.
+  if (pending?.proof || pending?.stageId === target.id) return;
   // Selain itu jadi saran untuk dikonfirmasi agen (termasuk Menang/Kalah).
   const suggestion = { stageId: target.id, confidence, reason, evidence, at: new Date().toISOString() };
   await prisma.$transaction([
@@ -200,7 +204,7 @@ export async function classifyDeal(dealId: string) {
 }
 
 /** Deal tanpa aktivitas selama `lostAfterDays` hari → tahap Kalah. */
-async function sweepStale() {
+export async function sweepStale() {
   const pipelines = await prisma.pipeline.findMany({
     where: { autoMode: { not: 'MANUAL' }, lostAfterDays: { gt: 0 } },
     include: { stages: true },
@@ -208,12 +212,17 @@ async function sweepStale() {
   for (const p of pipelines) {
     const lost = p.stages.find(s => s.kind === 'LOST');
     if (!lost) continue;
+    const won = p.stages.find(s => s.kind === 'WON');
     const stale = await prisma.deal.findMany({
-      where: { pipelineId: p.id, status: 'OPEN', lastActivityAt: { lt: new Date(Date.now() - p.lostAfterDays * 86_400_000) } },
+      where: {
+        // Saran closing yang belum dijawab: jangan dibatalkan, mungkin sudah bayar.
+        ...(won ? { OR: [{ aiSuggestion: { equals: Prisma.DbNull } }, { NOT: { aiSuggestion: { path: '$.stageId', equals: won.id } } }] } : {}),
+        pipelineId: p.id, status: 'OPEN', lastActivityAt: { lt: new Date(Date.now() - p.lostAfterDays * 86_400_000) },
+      },
       take: 200,
     });
     for (const d of stale) {
-      await changeStage(d, lost, 'SYSTEM', { lostReason: 'Tidak merespons', message: `Tidak ada aktivitas ${p.lostAfterDays} hari` })
+      await changeStage(d, lost, 'SYSTEM', { lostReason: AUTO_LOST_REASON, message: `Tidak ada aktivitas ${p.lostAfterDays} hari` })
         .catch(err => logger.error(`Stale deal ${d.id}`, err));
     }
   }

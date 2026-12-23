@@ -173,6 +173,12 @@ export async function processIncomingMessage(
   // background supaya webhook tetap cepat walaupun provider AI lambat.
   void import('../crm/pipeline.automation')
     .then(m => m.onInbound({ companyId, contactId: contact.id, conversationId: conversation.id, text: content }))
+    // Gambar/PDF: kemungkinan bukti pembayaran (setelah onInbound supaya deal sudah ada/terbuka).
+    .then(async () => {
+      if (!mediaUrl || (type !== 'IMAGE' && type !== 'DOCUMENT')) return;
+      const m = await import('../crm/payment-proof.service');
+      await m.onInboundImage({ companyId, contactId: contact.id, conversationId: conversation.id, messageId: message.id });
+    })
     .catch(() => undefined);
   // Sumber lead: kata kunci dari link wa.me di pesan pelanggan.
   void import('../lead-source/lead-source.service')

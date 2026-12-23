@@ -29,7 +29,12 @@ export const openaiAdapter: AiAdapter = {
         content: m.images?.length
           ? [
               { type: 'text', text: m.content },
-              ...m.images.map(i => ({ type: 'image_url', image_url: { url: `data:${i.mimeType};base64,${i.data}` } })),
+              ...m.images.map(i => {
+                const url = `data:${i.mimeType};base64,${i.data}`;
+                return i.mimeType === 'application/pdf'
+                  ? { type: 'file', file: { filename: 'dokumen.pdf', file_data: url } }
+                  : { type: 'image_url', image_url: { url } };
+              }),
             ]
           : m.content,
       })),

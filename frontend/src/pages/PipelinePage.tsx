@@ -11,6 +11,7 @@ import { crmApi, Deal, Stage, AUTO_MODE_LABEL, shortRupiah, ago, errMsg } from '
 import DealPanel from './crm/DealPanel';
 import PipelineSettings from './crm/PipelineSettings';
 import NewDealModal from './crm/NewDealModal';
+import ClosingReviewBar from './crm/ClosingReviewBar';
 import LostReasonModal from './crm/LostReasonModal';
 
 const STALE_DAYS = 3;
@@ -95,6 +96,7 @@ export default function PipelinePage() {
     const onDeal = ({ dealId }: { dealId: string }) => {
       qc.invalidateQueries({ queryKey: ['crm-board'] });
       qc.invalidateQueries({ queryKey: ['deal', dealId] });
+      qc.invalidateQueries({ queryKey: ['crm-closing'] });
     };
     socket.on('deal:updated', onDeal);
     return () => { socket.off('deal:updated', onDeal); };
@@ -177,7 +179,9 @@ export default function PipelinePage() {
           <span className="text-gray-400">Seret kartu untuk memindah tahap</span>
         </div>
 
-        <div className="flex flex-1 gap-3 overflow-x-auto bg-gray-50 p-4">
+        <ClosingReviewBar pipelineId={pipeline.id} onOpen={setOpenId} />
+
+        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto bg-gray-50 p-4">
           {columns.map(({ stage, list, value }) => (
             <div key={stage.id}
               onDragOver={e => { e.preventDefault(); setDragOver(stage.id); }}

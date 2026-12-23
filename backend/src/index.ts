@@ -11,6 +11,7 @@ import cookieParser from 'cookie-parser';
 
 import routes from './routes';
 import { TikTokAuthController } from './modules/social-auth/tiktok-auth.controller';
+import { verifyAccessToken } from './utils/jwt';
 import { errorHandler, notFound } from './middlewares/error.middleware';
 import { initSocket } from './sockets/socket.server';
 import { startScheduleChecker } from './queues/schedule.queue';
@@ -46,11 +47,23 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'uploads'), {
 }));
 
 // Rate limiting
+const RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const tooMany = { success: false, message: 'Terlalu banyak permintaan. Coba lagi beberapa menit lagi.' };
+/** Kunci per pengguna login (token terverifikasi); di belakang proxy banyak pengguna bisa berbagi satu IP. */
+const userKey = (req: express.Request): string | null => {
+  const auth = req.headers.authorization;
+  if (!auth?.startsWith('Bearer ')) return null;
+  try { return `user:${verifyAccessToken(auth.slice(7)).userId}`; } catch { return null; }
+};
 const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 500,
-  message: { success: false, message: 'Too many requests' },
+  windowMs: RATE_WINDOW_MS,
+  max: req => (userKey(req) ? 2000 : 500),
+  keyGenerator: req => userKey(req) ?? req.ip ?? 'unknown',
+  // Pesan masuk (Meta/Zernio) punya batas sendiri supaya tidak hilang karena trafik aplikasi.
+  skip: req => /^\/webhook(\/|$)/.test(req.path),
+  message: tooMany,
 });
+app.use('/api/webhook', rateLimit({ windowMs: RATE_WINDOW_MS, max: 10_000, message: tooMany }));
 app.use('/api', limiter);
 
 // Parsing

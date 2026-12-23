@@ -413,7 +413,22 @@ export async function leadsAnalytics(companyId: string, q: AnalyticsQuery & { pi
     orderBy: [{ pipelineId: 'asc' }, { position: 'asc' }],
   });
 
+  // Semua closing di rentang ini menurut tanggal closing, termasuk kontak tanpa Sumber Lead.
+  const closings = await prisma.deal.findMany({
+    where: {
+      companyId, status: 'WON', wonAt: { gte: from, lte: to },
+      ...(q.pipelineId ? { pipelineId: q.pipelineId } : {}),
+      ...(q.agentId || q.channelId ? { contact: { AND: [
+        ...(q.agentId ? [{ conversations: { some: { assignments: { some: { userId: q.agentId, unassignedAt: null } } } } }] : []),
+        ...(q.channelId ? [{ conversations: { some: { channelId: q.channelId } } }] : []),
+      ] } } : {}),
+    },
+    select: { value: true, wonAt: true, contact: { select: { leadSourceId: true } } },
+    take: MAX_ROWS,
+  });
+
   const daily = new Map(days.map(d => [d, { date: d, leads: 0, won: 0 }]));
+  for (const c of closings) { const w = daily.get(dayKey(c.wonAt!)); if (w) w.won++; }
   const source = new Map<string, { name: string; type: string; keyword: string; color: string; count: number; won: number }>();
   const byStage = new Map<string, number>();
   const lostReasons = new Map<string, number>();
@@ -430,7 +445,6 @@ export async function leadsAnalytics(companyId: string, q: AnalyticsQuery & { pi
     byStage.set(deal.stageId, (byStage.get(deal.stageId) ?? 0) + 1);
     if (deal.status === 'WON') {
       won++; wonValue += deal.value; s.won++;
-      if (deal.wonAt) { const w = daily.get(dayKey(deal.wonAt)); if (w) w.won++; }
     } else if (deal.status === 'LOST') {
       lost++;
       const reason = deal.lostReason || 'Tanpa alasan';
@@ -451,6 +465,9 @@ export async function leadsAnalytics(companyId: string, q: AnalyticsQuery & { pi
       lost,
       conversionRate: rate(won, contacts.length),
       wonValue,
+      closings: closings.length,
+      closingsValue: closings.reduce((sum, c) => sum + c.value, 0),
+      closingsNoSource: closings.filter(c => !c.contact.leadSourceId).length,
       pipelineValue,
     },
     daily: [...daily.values()],

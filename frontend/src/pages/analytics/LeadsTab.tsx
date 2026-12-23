@@ -20,7 +20,7 @@ export default function LeadsTab({ filters }: { filters: AnalyticsFilters }) {
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="Leads masuk" value={t.leads.toLocaleString('id-ID')} sub="terbaca dari kata kunci Sumber Lead" accent={COLORS.primary} />
         <Stat label="Masih berjalan" value={t.open} sub={t.pipelineValue ? `nilai ${rupiah(t.pipelineValue)}` : 'deal terbuka'} />
-        <Stat label="Closing" value={t.won} sub={t.wonValue ? rupiah(t.wonValue) : undefined} accent={COLORS.emerald} />
+        <Stat label="Closing" value={t.closings} sub={[t.closingsValue && rupiah(t.closingsValue), t.closingsNoSource && `${t.closingsNoSource} tanpa sumber lead`].filter(Boolean).join(' · ') || undefined} accent={COLORS.emerald} />
         <Stat label="Batal" value={t.lost} accent={COLORS.red} />
         <Stat label="Konversi" value={pct(t.conversionRate)} sub="leads → closing" accent={COLORS.violet} />
         <Stat label="Rata-rata / hari" value={(t.leads / Math.max(1, data.daily.length)).toFixed(1).replace('.0', '')} sub="leads masuk" />
@@ -91,7 +91,7 @@ export default function LeadsTab({ filters }: { filters: AnalyticsFilters }) {
       </div>
 
       <p className="text-xs text-gray-400">
-        Leads dihitung dari kontak yang pesannya memuat kata kunci di Sumber Lead, pada tanggal kata kunci itu terbaca. Closing/batal mengikuti deal Pipeline milik kontak tersebut.
+        Leads dihitung dari kontak yang pesannya memuat kata kunci di Sumber Lead, pada tanggal kata kunci itu terbaca. Closing dihitung dari semua deal pada tanggal closing-nya, termasuk kontak tanpa sumber lead; konversi dan batal hanya dari leads.
       </p>
     </div>
   );

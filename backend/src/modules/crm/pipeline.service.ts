@@ -8,6 +8,8 @@ export type Actor = 'SYSTEM' | 'AI' | 'USER';
 export interface Viewer { companyId: string; userId: string; role: string }
 export interface StageInput { id?: string; name: string; color?: string; kind: 'OPEN' | 'WON' | 'LOST'; autoRule?: string | null; aiHint?: string | null }
 
+/** Alasan yang dipakai saat deal dibatalkan otomatis karena tidak aktif. */
+export const AUTO_LOST_REASON = 'Tidak merespons';
 export const AUTO_RULES = ['FIRST_CHAT', 'REPLIED', 'INTEREST', 'PAYMENT_SENT'] as const;
 
 /** Template default: alur program/kelas dari lead sampai closing. */
@@ -47,6 +49,14 @@ export async function ensureDefaultPipeline(companyId: string) {
  * Inti perpindahan tahap — dipakai manual, sistem, maupun AI.
  * Status deal mengikuti jenis tahap (OPEN / WON / LOST) dan tercatat di riwayat.
  */
+/** Deal punya saran pindah ke tahap Menang yang belum dijawab admin. */
+export async function hasClosingSuggestion(dealId: string) {
+  const deal = await prisma.deal.findUnique({ where: { id: dealId }, select: { pipelineId: true, aiSuggestion: true } });
+  const stageId = (deal?.aiSuggestion as { stageId?: string } | null)?.stageId;
+  if (!deal || !stageId) return false;
+  return !!(await prisma.pipelineStage.findFirst({ where: { id: stageId, pipelineId: deal.pipelineId, kind: 'WON' }, select: { id: true } }));
+}
+
 export async function changeStage(
   deal: Deal, stage: PipelineStage, actor: Actor,
   opts: { userId?: string; message?: string; lostReason?: string; metadata?: Record<string, unknown>; lockAi?: boolean } = {}
@@ -55,11 +65,14 @@ export async function changeStage(
   if (stage.pipelineId !== deal.pipelineId) throw createError('Tahap bukan milik pipeline deal ini', 400);
   const now = new Date();
   const status = stage.kind === 'WON' ? 'WON' : stage.kind === 'LOST' ? 'LOST' : 'OPEN';
+  // Saran closing yang belum dijawab tetap disimpan saat sistem/AI memindahkan deal antar tahap terbuka.
+  const keepSuggestion = actor !== 'USER' && status === 'OPEN' && await hasClosingSuggestion(deal.id);
   const [updated] = await prisma.$transaction([
     prisma.deal.update({
       where: { id: deal.id },
       data: {
-        stageId: stage.id, status, stageEnteredAt: now, lastActivityAt: now, aiSuggestion: Prisma.DbNull,
+        stageId: stage.id, status, stageEnteredAt: now, lastActivityAt: now,
+        ...(keepSuggestion ? {} : { aiSuggestion: Prisma.DbNull }),
         wonAt: status === 'WON' ? now : null,
         lostAt: status === 'LOST' ? now : null,
         lostReason: status === 'LOST' ? (opts.lostReason || deal.lostReason || null) : null,
@@ -208,6 +221,54 @@ export const pipelineService = {
     });
   },
 
+  /**
+   * Deal yang perlu dipastikan closing-nya:
+   * - pending: ada saran closing yang belum dijawab.
+   * - missed: pernah disarankan closing tapi terlanjur dibatalkan otomatis (60 hari terakhir).
+   */
+  async closingReview(v: Viewer, pipelineId: string) {
+    const p = await ownedPipeline(v.companyId, pipelineId);
+    const won = p.stages.find(s => s.kind === 'WON');
+    if (!won) return { pending: [], missed: [] };
+    const include = { contact: { select: { id: true, name: true, phone: true } } };
+    const suggested = { type: 'SUGGESTION', toStageId: won.id };
+    const [pending, missed] = await Promise.all([
+      prisma.deal.findMany({
+        where: { AND: [dealScope(v), { pipelineId, status: 'OPEN', aiSuggestion: { path: '$.stageId', equals: won.id } }] },
+        include, orderBy: { lastActivityAt: 'desc' }, take: 100,
+      }),
+      prisma.deal.findMany({
+        where: {
+          AND: [dealScope(v), {
+            pipelineId, status: 'LOST', lostReason: AUTO_LOST_REASON,
+            lostAt: { gte: new Date(Date.now() - 60 * 86_400_000) },
+            activities: { some: { ...suggested, actor: 'AI' }, none: { ...suggested, actor: 'USER' } },
+          }],
+        },
+        include: { ...include, activities: { where: { ...suggested, actor: 'AI' }, orderBy: { createdAt: 'desc' }, take: 1, select: { message: true } } },
+        orderBy: { lostAt: 'desc' }, take: 100,
+      }),
+    ]);
+    const row = (d: { id: string; title: string; contact: { name: string; phone: string | null } }, reason: string | null) =>
+      ({ id: d.id, title: d.title, contact: d.contact, reason });
+    return {
+      pending: pending.map(d => row(d, (d.aiSuggestion as { reason?: string } | null)?.reason ?? null)),
+      missed: missed.map(d => row(d, d.activities[0]?.message ?? null)),
+      wonStageId: won.id,
+    };
+  },
+
+  /** Deal di daftar "missed" yang dipastikan bukan closing: tidak ditampilkan lagi. */
+  async dismissMissed(v: Viewer, id: string) {
+    const deal = await ownedDeal(v, id);
+    const won = await prisma.pipelineStage.findFirst({ where: { pipelineId: deal.pipelineId, kind: 'WON' }, select: { id: true } });
+    if (!won || deal.status !== 'LOST') throw createError('Deal ini tidak ada di daftar tinjauan', 400);
+    await prisma.dealActivity.create({
+      data: { dealId: id, type: 'SUGGESTION', actor: 'USER', userId: v.userId, toStageId: won.id, message: 'Dipastikan bukan closing' },
+    });
+    emitDeal(v.companyId, id, deal.pipelineId);
+  },
+
   async createDeal(v: Viewer, dto: { contactId: string; pipelineId?: string; stageId?: string; title?: string; value?: number; ownerId?: string | null }) {
     const contact = await prisma.contact.findFirst({ where: { id: dto.contactId, companyId: v.companyId } });
     if (!contact) throw createError('Kontak tidak ditemukan', 404);
@@ -220,6 +281,8 @@ export const pipelineService = {
         companyId: v.companyId, pipelineId: p.id, stageId: stage.id, contactId: contact.id, ownerId,
         title: dto.title?.trim() || contact.name, value: Math.max(0, Math.round(Number(dto.value) || 0)),
         status: stage.kind === 'WON' ? 'WON' : stage.kind === 'LOST' ? 'LOST' : 'OPEN',
+        wonAt: stage.kind === 'WON' ? new Date() : null,
+        lostAt: stage.kind === 'LOST' ? new Date() : null,
         activities: { create: { type: 'CREATED', actor: 'USER', userId: v.userId, toStageId: stage.id, message: 'Deal dibuat manual' } },
       },
     });

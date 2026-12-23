@@ -33,7 +33,7 @@ export const anthropicAdapter: AiAdapter = {
           role: m.role,
           content: m.images?.length
             ? [
-                ...m.images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.mimeType, data: i.data } })),
+                ...m.images.map(i => ({ type: i.mimeType === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: i.mimeType, data: i.data } })),
                 { type: 'text', text: m.content },
               ]
             : m.content,

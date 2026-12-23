@@ -117,12 +117,12 @@ export default function PipelineSettings({ pipeline, onClose }: { pipeline: Pipe
                 </label>
               </div>
               <label className="block text-xs font-medium text-gray-600">Penerima yang sah (pisahkan dengan koma, kosong = tidak dicek)
-                <input value={proof.receivers.join(', ')} placeholder="mis. Mendunia, BCA 1234567890" onChange={e => setProof({ ...proof, receivers: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} className={`${INPUT} mt-1`} />
+                <input defaultValue={proof.receivers.join(', ')} placeholder="mis. Sukses Mendunia, 1234567890" onChange={e => setProof({ ...proof, receivers: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} className={`${INPUT} mt-1`} />
               </label>
               <label className="block text-xs font-medium text-gray-600">Model pembaca gambar (kosong = model AI Agent)
                 <input value={proof.visionModel ?? ''} placeholder="mis. gpt-4.1-mini atau gemini-2.5-flash" onChange={e => setProof({ ...proof, visionModel: e.target.value.trim() || null })} className={`${INPUT} mt-1 font-mono`} />
               </label>
-              <p className="text-[11px] text-gray-500">Provider harus OpenAI, Claude, atau Gemini. Groq dan model gpt-oss tidak bisa membaca gambar.</p>
+              <p className="text-[11px] text-gray-500">Penerima cocok bila nama atau nomor rekeningnya sama. Provider harus OpenAI, Claude, atau Gemini. Groq dan model gpt-oss tidak bisa membaca gambar.</p>
             </fieldset>
           </div>
 

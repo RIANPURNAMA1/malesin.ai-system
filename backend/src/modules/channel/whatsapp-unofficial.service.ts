@@ -895,13 +895,14 @@ class WhatsAppUnofficialService {
         if (!fromOwnChannel && !/@(g\.us|broadcast)$/i.test(rawJid)) {
           void import('../crm/pipeline.automation')
             .then(m => m.onInbound({ companyId, contactId: dbContact.id, conversationId: conversation.id, text: content }))
+            // Gambar/PDF dari pelanggan: kemungkinan bukti pembayaran → AI baca, kode cek nominal, jadi saran closing.
+            // Setelah onInbound, supaya deal yang sudah Batal dibuka lagi lebih dulu.
+            .then(async () => {
+              if (type !== 'IMAGE' && type !== 'DOCUMENT') return;
+              const m = await import('../crm/payment-proof.service');
+              await m.onInboundImage({ companyId, contactId: dbContact.id, conversationId: conversation.id, messageId: message.id });
+            })
             .catch(() => undefined);
-          // Gambar dari pelanggan: kemungkinan bukti pembayaran → AI baca, kode cek nominal, jadi saran closing.
-          if (type === 'IMAGE') {
-            void import('../crm/payment-proof.service')
-              .then(m => m.onInboundImage({ companyId, contactId: dbContact.id, conversationId: conversation.id, messageId: message.id }))
-              .catch(() => undefined);
-          }
           // Sumber lead: kata kunci dari link wa.me di pesan pelanggan.
           void import('../lead-source/lead-source.service')
             .then(m => m.leadSourceService.detect({ companyId, contactId: dbContact.id, text: content }))

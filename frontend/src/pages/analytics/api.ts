@@ -54,7 +54,7 @@ export interface HumanData {
 export interface LeadsData {
   totals: {
     leads: number; auto: number; manual: number; open: number; won: number; lost: number;
-    conversionRate: number | null; wonValue: number; pipelineValue: number;
+    conversionRate: number | null; wonValue: number; closings: number; closingsValue: number; closingsNoSource: number; pipelineValue: number;
   };
   daily: { date: string; leads: number; won: number }[];
   source: { name: string; type: string; keyword?: string; color?: string; count: number; won?: number }[];

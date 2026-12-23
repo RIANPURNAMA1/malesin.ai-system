@@ -23,6 +23,8 @@ router.delete('/pipelines/:id', admin, ok(async req => { await pipelineService.r
 router.get('/pipelines/:id/board', ok(req => pipelineService.board(viewer(req), req.params.id, req.query as { search?: string; ownerId?: string })));
 
 // --- Deal ---
+router.get('/pipelines/:id/closing-review', ok(req => pipelineService.closingReview(viewer(req), req.params.id)));
+router.post('/deals/:id/dismiss-closing', ok(async req => { await pipelineService.dismissMissed(viewer(req), req.params.id); return null; }));
 router.get('/contacts/:contactId/deal', ok(req => pipelineService.dealForContact(viewer(req), req.params.contactId)));
 router.post('/deals', ok(req => pipelineService.createDeal(viewer(req), req.body), 'Deal dibuat'));
 router.get('/deals/:id', ok(req => pipelineService.getDeal(viewer(req), req.params.id)));
