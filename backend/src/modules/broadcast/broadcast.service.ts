@@ -266,6 +266,7 @@ class BroadcastService {
     if (!dto.name?.trim()) throw createError('Nama campaign wajib diisi', 400);
     let message = (dto.message ?? '').trim();
     let template: TemplateSelection | null = null;
+    let headerImage: string | null = null;
     if (dto.template) {
       // Isi pesan diambil dari template di server, bukan dari kiriman klien.
       const found = (await this.officialTemplates(companyId, dto.channelId))
@@ -274,6 +275,10 @@ class BroadcastService {
       const params = (dto.template.params ?? []).map(p => String(p).replace(/\s+/g, ' ').trim());
       if (params.length !== found.slots.length || params.some(p => !p)) throw createError('Semua variabel template wajib diisi', 400);
       template = { name: found.name, language: found.language, params };
+      if (found.headerFormat === 'IMAGE') {
+        headerImage = dto.mediaUrl?.trim() || null;
+        if (!headerImage || !/^https:\/\//i.test(headerImage)) throw createError('Template ini wajib disertai gambar header (alamat https publik)', 400);
+      }
       message = renderTemplate(found, params);
     } else {
       const { errors } = validateContent(message);
@@ -297,7 +302,7 @@ class BroadcastService {
           createdById: userId,
           name: dto.name.trim(),
           message,
-          mediaUrl: template ? null : dto.mediaUrl?.trim() || null,
+          mediaUrl: template ? headerImage : dto.mediaUrl?.trim() || null,
           ...(template ? { template: template as unknown as Prisma.InputJsonValue } : {}),
           status: dto.draft ? 'DRAFT' : 'SCHEDULED',
           audience: audience as Prisma.InputJsonValue,

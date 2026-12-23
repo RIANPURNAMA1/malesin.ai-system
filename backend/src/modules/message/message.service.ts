@@ -85,7 +85,10 @@ export class MessageService {
       } else {
         if (opts.template) {
           const { name, language, params } = opts.template;
-          const components = [{ type: 'body', parameters: params.map(text => ({ type: 'text', text })) }];
+          const components = [
+            ...(type === 'IMAGE' && mediaUrl ? [{ type: 'header', parameters: [{ type: 'image', image: { link: mediaUrl } }] }] : []),
+            { type: 'body', parameters: params.map(text => ({ type: 'text', text })) },
+          ];
           const res = await whatsappService.sendTemplateMessage(conversation.channelId, phone, name, language, components);
           wamid = res.messages?.[0]?.id;
         } else if (type === 'TEXT' && content) {

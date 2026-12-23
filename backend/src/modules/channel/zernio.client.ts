@@ -239,13 +239,14 @@ export async function createTemplate(accountId: string, template: Record<string,
 }
 
 /** Kirim template (membuka percakapan / di luar jendela 24 jam). */
-export async function sendTemplate(accountId: string, to: string, templateName: string, language: string, params: string[] = []) {
+export async function sendTemplate(accountId: string, to: string, templateName: string, language: string, params: string[] = [], headerImage?: string) {
   const res = await http(V1_BASE).post('/inbox/conversations', {
     accountId,
     participantId: digits(to),
     templateName,
     templateLanguage: language,
     templateParams: params,
+    ...(headerImage ? { headerMedia: { link: headerImage } } : {}),
   });
   return metaShape(res.data?.data?.messageId);
 }

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { broadcastApi, NewTemplate, errMsg } from './api';
+import HeaderImageInput from './HeaderImageInput';
 
 const INPUT = 'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20';
 const LABEL = 'block text-xs font-medium text-gray-600';
@@ -15,11 +16,12 @@ export default function TemplateCreator({ channelId, onClose }: { channelId: str
   const [body, setBody] = useState('');
   const [footer, setFooter] = useState('Balas STOP untuk berhenti berlangganan');
   const [examples, setExamples] = useState<string[]>([]);
+  const [headerImageUrl, setHeaderImageUrl] = useState<string | null>(null);
   const vars = [...new Set(body.match(/\{\{\s*\w+\s*\}\}/g) ?? [])];
 
   const create = useMutation({
     mutationFn: () => broadcastApi.createTemplate({
-      channelId, name, category, language: 'id', body, footer, examples: vars.map((_, i) => examples[i] ?? ''),
+      channelId, name, category, language: 'id', body, footer, headerImageUrl: headerImageUrl ?? undefined, examples: vars.map((_, i) => examples[i] ?? ''),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['wa-templates', channelId] });
@@ -42,6 +44,8 @@ export default function TemplateCreator({ channelId, onClose }: { channelId: str
           </select>
         </label>
       </div>
+      <HeaderImageInput value={headerImageUrl} onChange={setHeaderImageUrl}
+        hint={headerImageUrl ? 'Gambar header template' : 'Tambah gambar header (opsional, JPG/PNG)'} />
       <label className={LABEL}>Isi pesan (bahasa Indonesia)
         <textarea value={body} onChange={e => setBody(e.target.value)} rows={4} maxLength={1024}
           placeholder="Halo {{1}}, kami punya info terbaru untuk kamu." className={INPUT} />

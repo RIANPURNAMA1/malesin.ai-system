@@ -71,7 +71,7 @@ export class WhatsAppService {
 
   async sendTemplateMessage(channelId: string, to: string, templateName: string, languageCode: string, components?: unknown[]) {
     const accountId = await this.zernioAccount(channelId);
-    if (accountId) return zernio.sendTemplate(accountId, to, templateName, languageCode, bodyParams(components));
+    if (accountId) return zernio.sendTemplate(accountId, to, templateName, languageCode, bodyParams(components), headerImageLink(components));
     return this.postMeta(channelId, { to, type: 'template', template: { name: templateName, language: { code: languageCode }, components } });
   }
 
@@ -85,6 +85,13 @@ export class WhatsAppService {
       { headers: { Authorization: `Bearer ${token}` } }
     );
   }
+}
+
+function headerImageLink(components?: unknown[]): string | undefined {
+  for (const c of (components ?? []) as Array<{ parameters?: Array<{ image?: { link?: string } }> }>) {
+    for (const p of c.parameters ?? []) if (p.image?.link) return p.image.link;
+  }
+  return undefined;
 }
 
 /** Ambil parameter teks dari komponen template format Meta → array datar untuk Zernio. */

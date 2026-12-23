@@ -4,6 +4,7 @@ import { X, ShieldCheck, Users, MessageSquareText, CalendarClock, ImagePlus, Loa
 import toast from 'react-hot-toast';
 import { channelService, labelService, knowledgeFileService } from '../../services/index';
 import TemplateCreator from './TemplateCreator';
+import HeaderImageInput from './HeaderImageInput';
 import { broadcastApi, BroadcastSettings, CampaignPayload, AudienceFilter, PreviewResult, WaTemplate, errMsg } from './api';
 
 const INPUT = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20';
@@ -106,11 +107,12 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
   const approved = templates.data?.filter(t => t.status === 'APPROVED') ?? [];
   const unapproved = templates.data?.filter(t => t.status !== 'APPROVED') ?? [];
   const template = isTemplate ? approved.find(t => `${t.name}|${t.language}` === templateKey) : undefined;
+  const needsImage = template?.headerFormat === 'IMAGE';
   const paramsFilled = !!template && template.slots.every((_, i) => params[i]?.trim());
   const content = isTemplate ? (template ? fillTemplate(template, params) : '') : message;
 
   const payload = useMemo<CampaignPayload | null>(() => settings && channelId ? {
-    name, channelId, message: content, mediaUrl: isTemplate ? null : mediaUrl, audience: listMode ? { numbers, consented } : audience, settings,
+    name, channelId, message: content, mediaUrl: isTemplate && !needsImage ? null : mediaUrl, audience: listMode ? { numbers, consented } : audience, settings,
     template: template ? { name: template.name, language: template.language, params: template.slots.map((_, i) => params[i] ?? '') }
       : isTemplate ? { name: '', language: '', params: [] } : null,
     scheduledAt: scheduleMode === 'later' && scheduledAt ? new Date(scheduledAt).toISOString() : null,
@@ -162,7 +164,7 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
   const sample = content.replace(/\{\{\s*(nama|name)\s*\}\}/gi, 'Budi Santoso').replace(/\{\{\s*(nama_depan|first_name)\s*\}\}/gi, 'Budi');
   const finalSample = !isTemplate && settings?.appendOptOut && !/balas stop/i.test(sample) ? `${sample.trim()}\n\n${OPT_OUT_FOOTER}` : sample.trim();
   const s = preview?.summary;
-  const canReview = !!payload && name.trim() && content.trim() && (!isTemplate || paramsFilled) && !preview?.errors.length && (s?.willSend ?? 0) > 0
+  const canReview = !!payload && name.trim() && content.trim() && (!isTemplate || paramsFilled) && (!needsImage || !!mediaUrl) && !preview?.errors.length && (s?.willSend ?? 0) > 0
     && (scheduleMode === 'now' || !!scheduledAt);
 
   if (!settings) {
@@ -320,6 +322,10 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
                           className={`${INPUT} mt-1`} />
                       </label>
                     ))}
+                    {needsImage && (
+                      <HeaderImageInput value={mediaUrl} onChange={setMediaUrl}
+                        hint={mediaUrl ? 'Gambar ini dikirim sebagai header template' : 'Unggah gambar header (wajib untuk template ini)'} />
+                    )}
                     {!!unapproved.length && (
                       <ul className="space-y-1 text-xs text-gray-500">
                         {unapproved.map(t => (
@@ -410,7 +416,7 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
               <div className="rounded-xl border border-gray-200 bg-[#efeae2] p-4">
                 <p className="mb-2 text-xs font-medium text-gray-500">Pratinjau pesan</p>
                 <div className="ml-auto max-w-[90%] rounded-lg rounded-tr-none bg-[#d9fdd3] p-2 text-sm text-gray-800 shadow-sm">
-                  {!isTemplate && mediaUrl && <img src={mediaUrl} alt="" className="mb-1.5 w-full rounded" />}
+                  {(!isTemplate || needsImage) && mediaUrl && <img src={mediaUrl} alt="" className="mb-1.5 w-full rounded" />}
                   <p className="whitespace-pre-wrap break-words">{finalSample || '…'}</p>
                 </div>
               </div>

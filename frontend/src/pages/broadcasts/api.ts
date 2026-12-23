@@ -39,6 +39,7 @@ export interface WaTemplate {
   category: string;
   status: string;
   header: string;
+  headerFormat: string;
   body: string;
   footer: string;
   slots: string[];
@@ -57,6 +58,7 @@ export interface NewTemplate {
   language: string;
   body: string;
   footer: string;
+  headerImageUrl?: string;
   examples: string[];
 }
 

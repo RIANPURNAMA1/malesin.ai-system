@@ -25,6 +25,8 @@ export interface BroadcastTemplate {
   /** APPROVED, PENDING, atau REJECTED. */
   status: string;
   header: string;
+  /** TEXT, IMAGE, atau kosong. IMAGE wajib disertai gambar saat dikirim. */
+  headerFormat: string;
   body: string;
   footer: string;
   /** Label tiap variabel, berurutan sesuai `params`. */
@@ -49,7 +51,8 @@ export function parseTemplate(raw: RawTemplate): BroadcastTemplate | null {
   const find = (type: string) => parts.find(c => c.type?.toUpperCase() === type);
   if (find('CAROUSEL')) return null;
   const header = find('HEADER');
-  if (header?.format?.toUpperCase() === 'LOCATION') return null;
+  const headerFormat = header?.format?.toUpperCase() ?? '';
+  if (['LOCATION', 'VIDEO', 'DOCUMENT', 'GIF'].includes(headerFormat)) return null;
   const body = find('BODY')?.text;
   if (!body) return null;
 
@@ -68,6 +71,7 @@ export function parseTemplate(raw: RawTemplate): BroadcastTemplate | null {
     category: raw.category ?? '',
     status: (raw.status ?? '').toUpperCase(),
     header: headerText,
+    headerFormat,
     body,
     footer: find('FOOTER')?.text ?? '',
     slots,
@@ -90,6 +94,8 @@ export interface NewTemplate {
   language: string;
   body: string;
   footer?: string;
+  /** URL publik gambar header (JPG/PNG), dipakai sebagai contoh peninjauan Meta. */
+  headerImageUrl?: string;
   /** Contoh isi tiap {{n}} (wajib untuk peninjauan Meta). */
   examples?: string[];
 }
@@ -110,12 +116,16 @@ export function buildTemplate(dto: NewTemplate): { error: string } | { error?: u
   const examples = vars.map((_, i) => String(dto.examples?.[i] ?? '').trim());
   if (examples.some(e => !e)) return { error: 'Isi contoh untuk setiap variabel' };
 
+  const image = String(dto.headerImageUrl ?? '').trim();
+  if (image && !/^https:\/\//i.test(image)) return { error: 'Gambar header harus beralamat https publik' };
+
   return {
     payload: {
       name,
       category: dto.category,
       language: dto.language || 'id',
       components: [
+        ...(image ? [{ type: 'HEADER', format: 'IMAGE', example: { header_handle: [image] } }] : []),
         { type: 'BODY', text: body, ...(examples.length ? { example: { body_text: [examples] } } : {}) },
         ...(footer ? [{ type: 'FOOTER', text: footer }] : []),
       ],
