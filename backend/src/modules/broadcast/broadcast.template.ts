@@ -125,9 +125,9 @@ export function buildTemplate(dto: NewTemplate): { error: string } | { error?: u
       category: dto.category,
       language: dto.language || 'id',
       components: [
-        ...(image ? [{ type: 'HEADER', format: 'IMAGE', example: { header_handle: [image] } }] : []),
-        { type: 'BODY', text: body, ...(examples.length ? { example: { body_text: [examples] } } : {}) },
-        ...(footer ? [{ type: 'FOOTER', text: footer }] : []),
+        ...(image ? [{ type: 'header', format: 'image', example: { header_handle: [image] } }] : []),
+        { type: 'body', text: body, ...(examples.length ? { example: { body_text: [examples] } } : {}) },
+        ...(footer ? [{ type: 'footer', text: footer }] : []),
       ],
     },
   };
