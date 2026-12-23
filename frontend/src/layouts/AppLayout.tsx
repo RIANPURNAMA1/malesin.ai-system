@@ -93,9 +93,11 @@ export default function AppLayout() {
   };
 
   const hasNotif = unreadChats;
+  // Di HP, chat yang sedang dibuka memakai layar penuh (tombol kembali ada di header chat).
+  const chatOpen = /^\/inbox\/.+/.test(location.pathname);
 
   return (
-    <div className="flex h-screen bg-primary/5">
+    <div className="flex h-screen bg-primary/5 supports-[height:100dvh]:h-dvh">
       {/* ===== Desktop: icon rail, melebar saat hover (overlay, konten tidak bergeser) ===== */}
       <div className="relative z-30 hidden w-14 flex-shrink-0 lg:block">
         <aside className="group absolute inset-y-0 left-0 flex w-14 flex-col overflow-hidden py-3 transition-[width,background-color,box-shadow] duration-300 ease-in-out hover:w-52 hover:bg-gradient-to-b hover:from-[#e8eef9] hover:via-[#e8eef9] hover:to-[#d6e1f5] hover:shadow-xl">
@@ -162,7 +164,7 @@ export default function AppLayout() {
       {/* ===== Area kanan ===== */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar bergaya tab */}
-        <header className="z-10 flex h-12 flex-shrink-0 items-end justify-between gap-2 px-2 lg:px-0 lg:pr-3">
+        <header className={`z-10 h-12 flex-shrink-0 items-end justify-between gap-2 px-2 lg:px-0 lg:pr-3 ${chatOpen ? 'hidden lg:flex' : 'flex'}`}>
           <div className="flex min-w-0 items-end gap-1">
             <button
               className="mb-1.5 rounded-lg p-2 text-gray-500 transition-colors hover:text-gray-700 active:bg-white lg:hidden"

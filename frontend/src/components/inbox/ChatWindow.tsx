@@ -146,6 +146,8 @@ export default function ChatWindow({ conversationId, onOpenDetail, onBack }: Pro
                 <ChevronLeft className="w-5 h-5" />
               </button>
             )}
+            {/* Ketuk nama untuk membuka detail kontak */}
+            <button type="button" onClick={onOpenDetail} title="Lihat detail kontak" className="flex min-w-0 items-center gap-3 rounded-lg text-left">
             <Avatar name={conv.contact.name} size="md" />
             <div className="min-w-0">
               <p className="truncate text-[15px] font-bold leading-tight text-gray-900" title={conv.contact.name}>{conv.contact.name}</p>
@@ -153,6 +155,7 @@ export default function ChatWindow({ conversationId, onOpenDetail, onBack }: Pro
                 {phone && <span className="tabular-nums">{phone} · </span>}{conv.channel.name}
               </p>
             </div>
+            </button>
           </div>
           <div className="flex flex-shrink-0 items-center gap-1">
             <StatusDropdown current={conv.status} onUpdate={s => updateStatus.mutate(s)} />
@@ -221,12 +224,12 @@ export default function ChatWindow({ conversationId, onOpenDetail, onBack }: Pro
       </div>
 
       {conv.status !== 'CLOSED' ? (
-        <div className="bg-white border-t border-gray-200 p-3 lg:px-5 flex-shrink-0">
+        <div className="bg-white border-t border-gray-200 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:px-5 flex-shrink-0">
           <div className="flex items-end gap-2 bg-gray-50 rounded-xl border border-gray-200 p-2 focus-within:border-primary/30 focus-within:bg-white transition-all">
             <button className="p-1.5 text-gray-400 hover:text-gray-600 flex-shrink-0"><Paperclip className="w-5 h-5" /></button>
             <textarea ref={inputRef} aria-label="Tulis pesan" value={text} onChange={e => handleTextChange(e.target.value)} onKeyDown={handleKeyDown}
               placeholder="Tulis pesan…" rows={1} style={{ maxHeight: 120 }}
-              className="flex-1 min-w-0 bg-transparent resize-none py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:outline-none scrollbar-thin" />
+              className="flex-1 min-w-0 bg-transparent resize-none py-1.5 text-base lg:text-sm text-gray-900 placeholder-gray-400 focus:outline-none scrollbar-thin" />
             <button onClick={handleSend} aria-label="Kirim pesan" title="Kirim (Enter), baris baru (Shift+Enter)" disabled={!text.trim() || sendMutation.isPending}
               className="p-2 rounded-lg flex-shrink-0 transition-all gradient-btn disabled:opacity-40">
               {sendMutation.isPending ? <Clock className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}

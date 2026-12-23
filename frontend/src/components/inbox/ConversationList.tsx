@@ -31,12 +31,12 @@ export default function ConversationList({ onSelect, selectedId }: Props) {
   });
 
   return (
-    <div className="flex flex-col h-full bg-white border-r border-gray-200 w-[320px] flex-shrink-0">
-      <div className="p-4 border-b border-gray-100">
-        <h2 className="font-semibold text-gray-900 mb-3">Conversations</h2>
+    <div className="flex flex-col h-full bg-white w-full min-w-0">
+      <div className="px-4 py-3 lg:p-4 border-b border-gray-100">
+        <h2 className="hidden lg:block font-semibold text-gray-900 mb-3">Conversations</h2>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:border-primary/30 focus:ring-1 focus:ring-primary/20 transition-all"
+          <input className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-base lg:text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:border-primary/30 focus:ring-1 focus:ring-primary/20 transition-all"
             placeholder="Search conversations..." value={filters.search} onChange={e => setFilters({ search: e.target.value })} />
         </div>
       </div>
@@ -51,13 +51,13 @@ export default function ConversationList({ onSelect, selectedId }: Props) {
         ))}
       </div>
 
-      <div className="flex gap-1.5 px-3 py-2 border-b border-gray-100 overflow-x-auto scrollbar-thin">
+      <div className="flex gap-1.5 px-3 py-2 border-b border-gray-100 overflow-x-auto scrollbar-none">
         {handlerTabs.map(t => {
           const active = filters.handledBy === t.value;
           const Icon = t.icon;
           return (
             <button key={t.value || 'all'} onClick={() => setFilters({ handledBy: t.value })}
-              className={`flex items-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+              className={`flex items-center gap-1 whitespace-nowrap px-3 py-1.5 lg:px-2.5 lg:py-1 rounded-full text-xs lg:text-[11px] font-medium border transition-colors ${
                 active ? 'text-white border-transparent' : 'text-gray-600 bg-white border-gray-200 hover:bg-gray-50'
               }`}
               style={active ? { background: '#0E3F96' } : undefined}>

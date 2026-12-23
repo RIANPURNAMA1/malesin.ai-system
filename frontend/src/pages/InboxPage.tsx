@@ -8,7 +8,7 @@ import ChannelSidebar from '../components/inbox/ChannelSidebar';
 import ConversationList from '../components/inbox/ConversationList';
 import ChatWindow from '../components/inbox/ChatWindow';
 import ContactDetailPanel from '../components/inbox/ContactDetailPanel';
-import { ExternalLink, MessageCircle, Instagram, Facebook, ChevronLeft } from 'lucide-react';
+import { ExternalLink, MessageCircle, Instagram, Facebook, Smartphone } from 'lucide-react';
 import { useInboxStore } from '../store/inbox.store';
 
 const steps = [
@@ -20,12 +20,14 @@ const steps = [
 
 const channelIcons: Record<string, React.ReactNode> = {
   WHATSAPP: <MessageCircle className="w-3.5 h-3.5" />,
+  WHATSAPP_UNOFFICIAL: <Smartphone className="w-3.5 h-3.5" />,
   INSTAGRAM: <Instagram className="w-3.5 h-3.5" />,
   FACEBOOK: <Facebook className="w-3.5 h-3.5" />,
 };
 
 const channelColors: Record<string, string> = {
   WHATSAPP: 'bg-green-100 text-green-700',
+  WHATSAPP_UNOFFICIAL: 'bg-green-100 text-green-700',
   INSTAGRAM: 'bg-pink-100 text-pink-700',
   FACEBOOK: 'bg-blue-100 text-blue-700',
 };
@@ -60,15 +62,15 @@ export default function InboxPage() {
         <ChannelSidebar />
       </div>
 
-      {/* Mobile channel bar */}
-      <div className="lg:hidden flex items-center gap-1 px-3 py-2 bg-white border-b border-gray-200 overflow-x-auto scrollbar-none flex-shrink-0">
+      {/* Mobile channel bar: hanya di daftar chat, supaya chat yang dibuka lebih lega */}
+      <div className={`${conversationId ? 'hidden' : 'flex'} lg:hidden items-center gap-1 px-3 py-2 bg-white border-b border-gray-200 overflow-x-auto scrollbar-none flex-shrink-0`}>
         <button onClick={() => setFilters({ channelId: '' })}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
             !filters.channelId ? 'text-white' : 'text-gray-600 bg-gray-100 hover:bg-gray-200'
           }`}
           style={!filters.channelId ? { background: '#0E3F96' } : undefined}>
           <MessageCircle className="w-3.5 h-3.5" />
-          All
+          Semua kanal
         </button>
         {Array.isArray(channels) && channels.filter((ch: Channel) => ch.metadata?.hideFromInbox !== true).map((ch: Channel) => (
           <button key={ch.id} onClick={() => setFilters({ channelId: ch.id })}
@@ -131,17 +133,17 @@ export default function InboxPage() {
           </div>
         )}
 
-        {/* ContactDetailPanel - desktop side panel */}
+        {/* Detail kontak: panel samping di layar lebar */}
         {showDetail && conversationId && (
-          <div className="hidden lg:block">
+          <div className="hidden h-full xl:block">
             <ContactDetailPanel conversationId={conversationId} onClose={() => setShowDetail(false)} />
           </div>
         )}
       </div>
 
-      {/* ContactDetailPanel - mobile overlay */}
+      {/* Detail kontak: laci dari kanan di HP, tablet, dan laptop kecil */}
       {showDetail && conversationId && (
-        <div className="fixed inset-0 z-40 lg:hidden">
+        <div className="fixed inset-0 z-50 xl:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setShowDetail(false)} />
           <div className="absolute right-0 top-0 bottom-0 w-[85vw] max-w-sm bg-white shadow-xl">
             <ContactDetailPanel conversationId={conversationId} onClose={() => setShowDetail(false)} />

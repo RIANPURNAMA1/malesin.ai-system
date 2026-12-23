@@ -26,10 +26,10 @@ export default function ContactDetailPanel({ conversationId, onClose }: Props) {
   const currentAgent = conv.assignments?.[0]?.user;
 
   return (
-    <div className="w-[280px] flex-shrink-0 bg-white border-l border-gray-200 flex flex-col overflow-y-auto scrollbar-thin">
+    <div className="h-full w-full flex-shrink-0 bg-white pb-[env(safe-area-inset-bottom)] xl:w-[280px] border-l border-gray-200 flex flex-col overflow-y-auto scrollbar-thin">
       <div className="flex items-center justify-between p-4 border-b border-gray-100">
         <h3 className="font-semibold text-gray-900 text-sm">Contact Details</h3>
-        <button onClick={onClose} className="p-1 rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"><X className="w-4 h-4" /></button>
+        <button onClick={onClose} aria-label="Tutup detail kontak" className="-mr-1 p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"><X className="w-4 h-4" /></button>
       </div>
 
       <div className="p-4 border-b border-gray-100">
