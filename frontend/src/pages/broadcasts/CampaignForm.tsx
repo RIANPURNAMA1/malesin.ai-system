@@ -5,6 +5,8 @@ import toast from 'react-hot-toast';
 import { channelService, labelService, knowledgeFileService } from '../../services/index';
 import TemplateCreator from './TemplateCreator';
 import HeaderImageInput from './HeaderImageInput';
+import { RichTextEditor } from '../../components/ui/RichTextEditor';
+import { inlineToHtml } from '../../components/ui/richTextFormat';
 import { broadcastApi, BroadcastSettings, CampaignPayload, AudienceFilter, PreviewResult, WaTemplate, errMsg } from './api';
 
 const INPUT = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20';
@@ -90,7 +92,7 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
   const listMode = source === 'list';
   const { data: segments } = useQuery({ queryKey: ['broadcast-segments'], queryFn: broadcastApi.segments, staleTime: 0 });
   const fileRef = useRef<HTMLInputElement>(null);
-  const textRef = useRef<HTMLTextAreaElement>(null);
+  const textRef = useRef<((text: string) => void) | null>(null);
 
   useEffect(() => { if (defaults && !settings) setSettings(defaults); }, [defaults, settings]);
   useEffect(() => { if (!channelId && waChannels[0]) setChannelId(waChannels[0].id); }, [waChannels, channelId]);
@@ -138,12 +140,7 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
     onError: e => toast.error(errMsg(e)),
   });
 
-  const insertVar = (v: string) => {
-    const el = textRef.current;
-    const pos = el?.selectionStart ?? message.length;
-    setMessage(m => m.slice(0, pos) + v + m.slice(el?.selectionEnd ?? pos));
-    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(pos + v.length, pos + v.length); });
-  };
+  const insertVar = (v: string) => textRef.current?.(v);
 
   const uploadImage = async (files: FileList | null) => {
     const file = files?.[0];
@@ -352,7 +349,7 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
                   Personalisasi:
                   {VARS.map(v => <button key={v} type="button" onClick={() => insertVar(v)} className="rounded bg-gray-100 px-2 py-0.5 font-mono text-gray-700 hover:bg-gray-200">{v}</button>)}
                 </div>
-                <textarea ref={textRef} value={message} onChange={e => setMessage(e.target.value)} rows={7} className={`${INPUT} resize-y`} placeholder="Tulis pesan yang relevan untuk penerima…" />
+                <RichTextEditor variant="whatsapp" value={message} onChange={setMessage} insertRef={textRef} placeholder="Tulis pesan yang relevan untuk penerima…" />
                 <div className="flex items-center justify-between text-xs text-gray-500">
                   <span>{message.length.toLocaleString('id-ID')} / 4.000 karakter</span>
                   <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={e => uploadImage(e.target.files)} />
@@ -417,7 +414,8 @@ export default function CampaignForm({ onClose }: { onClose: () => void }) {
                 <p className="mb-2 text-xs font-medium text-gray-500">Pratinjau pesan</p>
                 <div className="ml-auto max-w-[90%] rounded-lg rounded-tr-none bg-[#d9fdd3] p-2 text-sm text-gray-800 shadow-sm">
                   {(!isTemplate || needsImage) && mediaUrl && <img src={mediaUrl} alt="" className="mb-1.5 w-full rounded" />}
-                  <p className="whitespace-pre-wrap break-words">{finalSample || '…'}</p>
+                  {/* inlineToHtml meng-escape HTML sebelum mengubah *tebal* / _miring_ / ~coret~. */}
+                  <p className="whitespace-pre-wrap break-words" dangerouslySetInnerHTML={{ __html: finalSample ? finalSample.split('\n').map(inlineToHtml).join('\n') : '…' }} />
                 </div>
               </div>
               {!!preview?.warnings.length && (

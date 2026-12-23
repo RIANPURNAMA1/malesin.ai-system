@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { EditorContent, useEditor, BubbleMenu, type Editor } from '@tiptap/react';
 import { markInputRule, type ChainedCommands } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -26,8 +26,13 @@ interface RichTextEditorProps {
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
-  /** "notion": tanpa toolbar, format lewat menu saat teks diblok dan perintah "/". */
-  variant?: 'default' | 'notion';
+  /**
+   * "notion": tanpa toolbar, format lewat menu saat teks diblok dan perintah "/".
+   * "whatsapp": hanya format yang dikenali WhatsApp (tanpa judul).
+   */
+  variant?: 'default' | 'notion' | 'whatsapp';
+  /** Diisi fungsi untuk menyisipkan teks polos di posisi kursor. */
+  insertRef?: MutableRefObject<((text: string) => void) | null>;
 }
 
 // Shortcut ketik ala WhatsApp: *tebal*, _miring_, ~coret~ (bukan **tebal** Markdown).
@@ -143,8 +148,10 @@ export function RichTextEditor({
   placeholder = 'Tulis sesuatu...',
   className = '',
   variant = 'default',
+  insertRef,
 }: RichTextEditorProps) {
   const notion = variant === 'notion';
+  const whatsapp = variant === 'whatsapp';
   // Simpan callback terbaru supaya opsi editor tidak perlu dibuat ulang.
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -187,7 +194,7 @@ export function RichTextEditor({
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ heading: { levels: [2, 3] }, bold: false, italic: false, strike: false }),
+      StarterKit.configure({ heading: whatsapp ? false : { levels: [2, 3] }, bold: false, italic: false, strike: false }),
       WaBold,
       WaItalic,
       WaStrike,
@@ -255,6 +262,7 @@ export function RichTextEditor({
     onBlur: () => setSlash(null),
   });
   editorRef.current = editor;
+  if (insertRef) insertRef.current = text => editorRef.current?.chain().focus().insertContent({ type: 'text', text }).run();
 
   // Menu "/" memakai posisi layar; tutup saat halaman digulir.
   useEffect(() => {
@@ -281,6 +289,7 @@ export function RichTextEditor({
       <ToolbarButton title="Coret" active={editor.isActive('strike')} onClick={() => editor.chain().focus().toggleStrike().run()}>
         <Strikethrough className="h-4 w-4" />
       </ToolbarButton>
+      {!whatsapp && <>
       <span className="mx-1 h-5 w-px bg-gray-200" />
       <ToolbarButton title="Judul besar" active={editor.isActive('heading', { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
         <Heading2 className="h-4 w-4" />
@@ -288,6 +297,7 @@ export function RichTextEditor({
       <ToolbarButton title="Judul kecil" active={editor.isActive('heading', { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
         <Heading3 className="h-4 w-4" />
       </ToolbarButton>
+      </>}
       <span className="mx-1 h-5 w-px bg-gray-200" />
       <ToolbarButton title="Daftar butir" active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()}>
         <List className="h-4 w-4" />
