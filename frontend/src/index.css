@@ -6,7 +6,7 @@
   * { @apply box-border; }
   body {
     @apply bg-gray-50 text-gray-900 antialiased;
-    font-family: 'Nunito', sans-serif;
+    font-family: 'Inter', sans-serif;
   }
   :root {
     --sidebar-width: 240px;

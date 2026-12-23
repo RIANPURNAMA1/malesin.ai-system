@@ -13,7 +13,7 @@ export default {
         warning: '#FACC15',
         danger: '#EF4444',
       },
-      fontFamily: { sans: ['Nunito', 'sans-serif'] },
+      fontFamily: { sans: ['Inter', 'sans-serif'] },
       animation: {
         'fade-in': 'fadeIn 0.4s ease-out forwards',
         'slide-up': 'slideUp 0.3s ease-out forwards',
