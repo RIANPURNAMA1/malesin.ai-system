@@ -6,6 +6,7 @@ import type { WAMessage, WASocket, proto } from '@whiskeysockets/baileys';
 import * as QRCode from 'qrcode';
 import axios from 'axios';
 import prisma from '../../config/database';
+import { captureProfile } from '../contact/contact-profile';
 import { getIO } from '../../sockets/socket.server';
 import { contactService } from '../contact/contact.routes';
 import { ConversationService } from '../conversation/conversation.service';
@@ -907,6 +908,8 @@ class WhatsAppUnofficialService {
           void import('../lead-source/lead-source.service')
             .then(m => m.leadSourceService.detect({ companyId, contactId: dbContact.id, text: content }))
             .catch(() => undefined);
+          // Data diri (nama, usia, kota, pendidikan) dari formulir yang diisi pelanggan.
+          void captureProfile({ companyId, contactId: dbContact.id, conversationId: conversation.id, text: content });
         }
         io.to(`company:${companyId}`).emit('notification', {
           type: 'NEW_MESSAGE',

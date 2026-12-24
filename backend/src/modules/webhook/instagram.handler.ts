@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../../config/database';
+import { captureProfile } from '../contact/contact-profile';
 import { contactService } from '../contact/contact.routes';
 import { ConversationService } from '../conversation/conversation.service';
 import { getIO } from '../../sockets/socket.server';
@@ -169,6 +170,7 @@ async function processIgMessage(channel: any, senderId: string, message: any) {
     where: { id: contact.id },
     data: { totalMessages: { increment: 1 } },
   });
+  void captureProfile({ companyId: conversation.companyId, contactId: contact.id, conversationId: conversation.id, text: content });
 
   const io = getIO();
   const fullConversation = await prisma.conversation.findUnique({

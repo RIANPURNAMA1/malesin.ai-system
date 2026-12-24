@@ -6,6 +6,7 @@ import { authenticate, authorize } from '../../middlewares/auth.middleware';
 import { createError } from '../../middlewares/error.middleware';
 import { Prisma } from '@prisma/client';
 import { contactWhere, exportContacts, exportSummary } from './contact-export';
+import { manualProfile, rescanProfiles, saveProfile } from './contact-profile';
 import { normalizePhone, isValidPhone } from '../broadcast/broadcast.policy';
 
 class ContactService {
@@ -45,9 +46,12 @@ class ContactService {
     });
   }
 
-  async update(companyId: string, id: string, data: Partial<{ name: string; email: string; phone: string }>) {
+  async update(companyId: string, id: string, { profile, ...data }: Partial<{ name: string; email: string; phone: string; profile: unknown }>) {
     await this.findById(companyId, id);
-    return prisma.contact.update({ where: { id }, data });
+    const contact = await prisma.contact.update({ where: { id }, data });
+    if (profile === undefined) return contact;
+    await saveProfile(companyId, id, manualProfile(profile));
+    return prisma.contact.findUniqueOrThrow({ where: { id } });
   }
 
   // --- Nomor tanpa AI: contact.metadata.aiDisabled = true ---
@@ -133,6 +137,14 @@ router.get('/export', authorize('OWNER', 'ADMIN'), async (req: AuthRequest, res:
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="kontak.xlsx"');
     res.send(file);
+  } catch (err) { next(err); }
+});
+
+// Isi data diri dari formulir di chat lama.
+router.post('/profile/rescan', authorize('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const data = await rescanProfiles(req.user!.companyId);
+    success(res, data, data.updated ? `Data diri ${data.updated} kontak terisi dari chat lama` : 'Tidak ada data diri baru di chat lama');
   } catch (err) { next(err); }
 });
 

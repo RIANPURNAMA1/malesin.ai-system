@@ -1,11 +1,11 @@
 import { CrmTabs } from './PipelinePage';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { contactService, leadSourceService } from '../services/index';
+import { contactService, leadSourceService, ContactProfile } from '../services/index';
 import { Avatar, Badge, Spinner, Input } from '../components/ui/index';
 import { Button } from '../components/ui/Button';
 import { format } from 'date-fns';
-import { Search, Edit2, X, RefreshCw, ArrowLeft, ArrowRight, SlidersHorizontal, Download } from 'lucide-react';
+import { Search, Edit2, X, RefreshCw, ArrowLeft, ArrowRight, SlidersHorizontal, Download, ClipboardList } from 'lucide-react';
 import { useSocketStore } from '../store/socket.store';
 import { useAuthStore } from '../store/auth.store';
 import ContactExportModal from '../components/ContactExportModal';
@@ -30,15 +30,20 @@ const SOURCE_COLORS: Record<string, string> = {
 };
 
 const COLUMNS = [
-  { label: 'Contact', cls: 'text-left' },
-  { label: 'Phone', cls: 'text-left' },
-  { label: 'Source', cls: 'text-left' },
+  { label: 'Kontak', cls: 'text-left' },
+  { label: 'Nama Lengkap', cls: 'text-left' },
+  { label: 'Usia', cls: 'text-left' },
+  { label: 'Asal Kota', cls: 'text-left' },
+  { label: 'Pendidikan', cls: 'text-left' },
+  { label: 'Sumber', cls: 'text-left' },
   { label: 'Sumber Lead', cls: 'text-left' },
-  { label: 'WhatsApp ID', cls: 'text-left' },
-  { label: 'First Contact', cls: 'text-left' },
-  { label: 'Messages', cls: 'text-center' },
-  { label: 'Action', cls: 'text-right' },
+  { label: 'Kontak Pertama', cls: 'text-left' },
+  { label: 'Pesan', cls: 'text-center' },
+  { label: 'Aksi', cls: 'text-right' },
 ];
+
+/** Isian data diri dari formulir di chat (contact.metadata.profile). */
+const PROFILE_INPUTS = [['name', 'Nama lengkap'], ['age', 'Usia'], ['city', 'Asal kota'], ['education', 'Pendidikan terakhir']] as const;
 
 const controlCls =
   'h-10 rounded-md border border-gray-200 bg-white text-sm text-gray-700 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20';
@@ -79,7 +84,7 @@ export default function ContactsPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: Partial<Contact> }) => contactService.update(id, payload),
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<Contact> & { profile?: ContactProfile } }) => contactService.update(id, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['contacts'] });
       toast.success('Contact updated');
@@ -87,6 +92,14 @@ export default function ContactsPage() {
     },
     onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to update contact'),
   });
+
+  const rescan = useMutation({
+    mutationFn: contactService.rescanProfiles,
+    onSuccess: res => { qc.invalidateQueries({ queryKey: ['contacts'] }); toast.success(res.message || 'Selesai'); },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal membaca chat lama'),
+  });
+  const setProfile = (key: keyof ContactProfile, value: string) =>
+    setEditContact(c => c && { ...c, metadata: { ...c.metadata, profile: { ...c.metadata?.profile, [key]: value } } });
 
   const total = data?.pagination.total || 0;
   const totalPages = data?.pagination.totalPages || 0;
@@ -153,28 +166,33 @@ export default function ContactsPage() {
             />
           </div>
           {isAdmin && (
-            <button onClick={() => setExporting(true)} className={`${controlCls} flex items-center gap-2 px-3 font-medium hover:bg-gray-50 sm:ml-auto`}>
-              <Download className="h-4 w-4 text-gray-500" />Download
-            </button>
+            <div className="flex gap-2 sm:ml-auto">
+              <button onClick={() => rescan.mutate()} disabled={rescan.isPending} title="Isi nama, usia, kota, dan pendidikan dari formulir di chat lama" className={`${controlCls} flex items-center gap-2 whitespace-nowrap px-3 font-medium hover:bg-gray-50 disabled:opacity-60`}>
+                {rescan.isPending ? <RefreshCw className="h-4 w-4 animate-spin text-gray-500" /> : <ClipboardList className="h-4 w-4 text-gray-500" />}Ambil data chat lama
+              </button>
+              <button onClick={() => setExporting(true)} className={`${controlCls} flex items-center gap-2 px-3 font-medium hover:bg-gray-50`}>
+                <Download className="h-4 w-4 text-gray-500" />Download
+              </button>
+            </div>
           )}
         </div>
 
         {/* Tabel */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-sm">
+          <table className="w-full min-w-[1080px] text-sm">
             <thead>
               <tr className="text-gray-900">
                 {COLUMNS.map(c => (
-                  <th key={c.label} className={`px-3 py-2.5 font-semibold ${c.cls}`}>{c.label}</th>
+                  <th key={c.label} className={`whitespace-nowrap px-3 py-2.5 font-semibold ${c.cls}`}>{c.label}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={8} className="py-12"><Spinner className="mx-auto h-6 w-6 text-primary" /></td></tr>
+                <tr><td colSpan={COLUMNS.length} className="py-12"><Spinner className="mx-auto h-6 w-6 text-primary" /></td></tr>
               ) : !rows.length ? (
                 <tr>
-                  <td colSpan={8} className="px-3 py-4 text-gray-700">
+                  <td colSpan={COLUMNS.length} className="px-3 py-4 text-gray-700">
                     <p>No contacts found</p>
                     <p className="mt-1 text-xs text-gray-500">Connect a channel to start receiving contacts</p>
                   </td>
@@ -184,13 +202,19 @@ export default function ContactsPage() {
                   <td className="px-3 py-3">
                     <div className="flex items-center gap-3">
                       <Avatar name={contact.name} size="sm" />
-                      <div className="min-w-0">
-                        <span className="block font-medium leading-tight text-gray-900">{contact.name}</span>
-                        {contact.email && <span className="text-xs text-gray-500">{contact.email}</span>}
+                      <div className="min-w-0 max-w-[200px]">
+                        <span className="block truncate font-medium leading-tight text-gray-900" title={contact.name}>{contact.name}</span>
+                        {/* Untuk Instagram, kolom phone berisi ID akun, bukan nomor telepon. */}
+                        {contact.phone && contact.sourceChannel !== 'INSTAGRAM' && <span className="block text-xs tabular-nums text-gray-500">{contact.phone}</span>}
+                        {contact.email && <span className="block truncate text-xs text-gray-500">{contact.email}</span>}
                       </div>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 tabular-nums text-gray-700">{contact.phone || '—'}</td>
+                  {PROFILE_INPUTS.map(([key]) => (
+                    <td key={key} className="px-3 py-3 text-gray-700">
+                      <span className="block max-w-[180px] truncate" title={contact.metadata?.profile?.[key]}>{contact.metadata?.profile?.[key]}</span>
+                    </td>
+                  ))}
                   <td className="px-3 py-3">
                     {contact.sourceChannel ? (
                       <Badge label={contact.sourceChannel.replace('_', ' ')} color={SOURCE_COLORS[contact.sourceChannel] || '#0E3F96'} />
@@ -200,13 +224,6 @@ export default function ContactsPage() {
                     {contact.leadSource ? (
                       <Badge label={contact.leadSource.name} color={contact.leadSource.color} />
                     ) : <span className="text-gray-400">—</span>}
-                  </td>
-                  <td className="px-3 py-3 text-gray-500">
-                    {contact.metadata?.whatsappId ? (
-                      <span className="inline-block max-w-[180px] truncate align-middle text-xs" title={contact.metadata.whatsappId}>
-                        {contact.metadata.whatsappId}
-                      </span>
-                    ) : '—'}
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-gray-700">{format(new Date(contact.firstContactDate), 'dd MMM yyyy')}</td>
                   <td className="px-3 py-3 text-center tabular-nums text-gray-700">{contact.totalMessages}</td>
@@ -286,7 +303,7 @@ export default function ContactsPage() {
             <form
               onSubmit={e => {
                 e.preventDefault();
-                updateMutation.mutate({ id: editContact.id, payload: { name: editContact.name, phone: editContact.phone, email: editContact.email } });
+                updateMutation.mutate({ id: editContact.id, payload: { name: editContact.name, phone: editContact.phone, email: editContact.email, profile: Object.fromEntries(PROFILE_INPUTS.map(([k]) => [k, editContact.metadata?.profile?.[k] ?? ''])) } });
               }}
               className="space-y-4 px-5 py-5"
             >
@@ -307,6 +324,14 @@ export default function ContactsPage() {
                 value={editContact.email || ''}
                 onChange={e => setEditContact({ ...editContact, email: e.target.value })}
               />
+              <div className="border-t border-gray-200 pt-4">
+                <p className="mb-3 text-sm font-medium text-gray-900">Data diri</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {PROFILE_INPUTS.map(([key, label]) => (
+                    <Input key={key} label={label} maxLength={80} value={editContact.metadata?.profile?.[key] ?? ''} onChange={e => setProfile(key, e.target.value)} />
+                  ))}
+                </div>
+              </div>
               <div className="flex items-center justify-end gap-2 border-t border-gray-200 pt-4">
                 <button
                   type="button"

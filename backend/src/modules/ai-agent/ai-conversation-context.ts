@@ -211,12 +211,13 @@ export async function loadRecentAssistantReplies(
     .filter(Boolean);
 }
 
+// Spasi di sekitar ":" tidak boleh melewati baris: "Nama:" yang kosong jangan mengambil baris berikutnya.
 const FIELD_PATTERNS: { key: keyof CustomerData; pattern: RegExp }[] = [
-  { key: 'name', pattern: /(?:^|\n)\s*nama(?:\s*lengkap)?\s*[:\-]\s*([^\n]+)/i },
-  { key: 'age', pattern: /(?:^|\n)\s*usia\s*[:\-]\s*([^\n]+)/i },
-  { key: 'city', pattern: /(?:^|\n)\s*(?:asal\s*kota|kota)\s*[:\-]\s*([^\n]+)/i },
-  { key: 'education', pattern: /(?:^|\n)\s*pendidikan(?:\s*terakhir)?\s*[:\-]\s*([^\n]+)/i },
-  { key: 'program', pattern: /(?:^|\n)\s*(?:minat\s*kerja|program)\s*[:\-]\s*([^\n]+)/i },
+  { key: 'name', pattern: /(?:^|\n)\s*nama(?:\s*lengkap)?[^\S\n]*[:\-][^\S\n]*([^\n]+)/i },
+  { key: 'age', pattern: /(?:^|\n)\s*usia[^\S\n]*[:\-][^\S\n]*([^\n]+)/i },
+  { key: 'city', pattern: /(?:^|\n)\s*(?:asal\s*kota|kota)[^\S\n]*[:\-][^\S\n]*([^\n]+)/i },
+  { key: 'education', pattern: /(?:^|\n)\s*pendidikan(?:\s*terakhir)?[^\S\n]*[:\-][^\S\n]*([^\n]+)/i },
+  { key: 'program', pattern: /(?:^|\n)\s*(?:minat\s*kerja|program)[^\S\n]*[:\-][^\S\n]*([^\n]+)/i },
 ];
 
 /**

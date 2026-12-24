@@ -47,14 +47,17 @@ export const channelService = {
 };
 
 export interface ContactFilter { search?: string; sourceChannel?: string; leadSourceId?: string }
+export type ContactProfile = Partial<Record<'name' | 'age' | 'city' | 'education', string>>;
 export interface ContactGroup { key: string; name: string; count: number }
 
 export const contactService = {
   list: (params: { search?: string; page?: number; limit?: number; sourceChannel?: string; leadSourceId?: string } = {}) =>
     api.get<PaginatedResponse<Contact>>('/contacts', { params }).then(r => r.data),
   get: (id: string) => api.get<ApiResponse<Contact>>(`/contacts/${id}`).then(r => r.data.data),
-  update: (id: string, payload: Partial<Contact>) =>
+  update: (id: string, payload: Partial<Contact> & { profile?: ContactProfile }) =>
     api.put<ApiResponse<Contact>>(`/contacts/${id}`, payload).then(r => r.data.data),
+  /** Isi data diri dari formulir di chat lama. */
+  rescanProfiles: () => api.post<ApiResponse<{ scanned: number; updated: number }>>('/contacts/profile/rescan', {}, { timeout: 120_000 }).then(r => r.data),
   exportSummary: (filter: ContactFilter) =>
     api.get<ApiResponse<Record<'channel' | 'lead', ContactGroup[]>>>('/contacts/export/summary', { params: filter }).then(r => r.data.data),
   exportXlsx: (params: ContactFilter & { groupBy: 'channel' | 'lead'; keys: string }) =>

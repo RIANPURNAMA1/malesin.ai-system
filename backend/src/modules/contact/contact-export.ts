@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/database';
+import { profileOf, profileSearch } from './contact-profile';
 import { createError } from '../../middlewares/error.middleware';
 
 export interface ContactFilter { search?: string; sourceChannel?: string; leadSourceId?: string }
@@ -12,7 +13,7 @@ export function contactWhere(companyId: string, { search, sourceChannel, leadSou
     companyId,
     ...(sourceChannel && { sourceChannel }),
     ...(leadSourceId && { leadSourceId: leadSourceId === 'none' ? null : leadSourceId }),
-    ...(search && { OR: [{ name: { contains: search } }, { phone: { contains: search } }, { email: { contains: search } }] }),
+    ...(search && { OR: [{ name: { contains: search } }, { phone: { contains: search } }, { email: { contains: search } }, ...profileSearch(search)] }),
   };
 }
 
@@ -72,7 +73,11 @@ export async function exportContacts(companyId: string, filter: ContactFilter, g
     });
     const ws = wb.addWorksheet(sheetName(g.name, used), { views: [{ state: 'frozen', ySplit: 1 }] });
     ws.columns = [
-      { header: 'Nama', key: 'name', width: 28 },
+      { header: 'Kontak', key: 'name', width: 28 },
+      { header: 'Nama lengkap', key: 'fullName', width: 28 },
+      { header: 'Usia', key: 'age', width: 10 },
+      { header: 'Asal kota', key: 'city', width: 20 },
+      { header: 'Pendidikan terakhir', key: 'education', width: 22 },
       // Format teks supaya nomor panjang tidak berubah jadi 6,28E+12.
       { header: 'Nomor', key: 'phone', width: 18, style: { numFmt: '@' } },
       { header: 'Email', key: 'email', width: 26 },
@@ -83,10 +88,11 @@ export async function exportContacts(companyId: string, filter: ContactFilter, g
       { header: 'Jumlah pesan', key: 'messages', width: 14 },
     ];
     ws.getRow(1).font = { bold: true };
-    ws.autoFilter = { from: 'A1', to: 'H1' };
+    ws.autoFilter = { from: 'A1', to: 'L1' };
     for (const c of rows) {
+      const p = profileOf(c.metadata);
       ws.addRow({
-        name: c.name, phone: c.phone ?? '', email: c.email ?? '', source: channelName(c.sourceChannel), lead: c.leadSource?.name ?? '',
+        name: c.name, fullName: p.name ?? '', age: p.age ?? '', city: p.city ?? '', education: p.education ?? '', phone: c.phone ?? '', email: c.email ?? '', source: channelName(c.sourceChannel), lead: c.leadSource?.name ?? '',
         waId: (c.metadata as { whatsappId?: string } | null)?.whatsappId ?? '',
         // Excel tidak mengenal zona waktu: geser ke WIB supaya tanggalnya benar.
         first: new Date(c.firstContactDate.getTime() + 7 * 3_600_000), messages: c.totalMessages,

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../../config/database';
+import { captureProfile } from '../contact/contact-profile';
 import { contactService } from '../contact/contact.routes';
 import { ConversationService } from '../conversation/conversation.service';
 import { getIO } from '../../sockets/socket.server';
@@ -184,6 +185,8 @@ export async function processIncomingMessage(
   void import('../lead-source/lead-source.service')
     .then(m => m.leadSourceService.detect({ companyId, contactId: contact.id, text: content }))
     .catch(() => undefined);
+  // Data diri (nama, usia, kota, pendidikan) dari formulir yang diisi pelanggan.
+  void captureProfile({ companyId, contactId: contact.id, conversationId: conversation.id, text: content });
 
   if (waMsg.type === 'text' && content?.trim()) {
     // Keyword STOP/MULAI ditangani sistem broadcast; AI tidak ikut membalas.
