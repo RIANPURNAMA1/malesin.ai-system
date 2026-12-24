@@ -7,6 +7,8 @@ import { createError } from '../../middlewares/error.middleware';
 import { Prisma } from '@prisma/client';
 import { contactWhere, exportContacts, exportSummary } from './contact-export';
 import { manualProfile, rescanProfiles, saveProfile } from './contact-profile';
+import { agentScope, isStaff } from '../conversation/conversation-access';
+import { dealScope } from '../crm/pipeline.service';
 import { normalizePhone, isValidPhone } from '../broadcast/broadcast.policy';
 
 class ContactService {
@@ -30,6 +32,35 @@ class ContactService {
       include: { leadSource: { select: { id: true, name: true, color: true } }, conversations: { include: { channel: { select: { id: true, name: true, type: true } } }, orderBy: { lastMessageAt: 'desc' }, take: 10 } },
     });
     if (!contact) throw createError('Contact not found', 404);
+    return contact;
+  }
+
+  /** Detail untuk panel di halaman Kontak. Agent hanya melihat chat dan deal yang memang boleh diaksesnya. */
+  async detail(user: { companyId: string; userId: string; role: string }, id: string) {
+    const contact = await prisma.contact.findFirst({
+      where: { id, companyId: user.companyId },
+      include: {
+        leadSource: { select: { id: true, name: true, color: true } },
+        conversations: {
+          where: isStaff(user.role) ? {} : agentScope(user.userId),
+          select: {
+            id: true, status: true, lastMessage: true, lastMessageAt: true,
+            channel: { select: { id: true, name: true, type: true } },
+            assignments: { where: { unassignedAt: null }, take: 1, select: { user: { select: { id: true, name: true } } } },
+          },
+          orderBy: { lastMessageAt: 'desc' }, take: 10,
+        },
+        deals: {
+          where: dealScope(user),
+          select: {
+            id: true, title: true, value: true, status: true,
+            stage: { select: { name: true } }, pipeline: { select: { name: true } }, owner: { select: { name: true } },
+          },
+          orderBy: { lastActivityAt: 'desc' }, take: 10,
+        },
+      },
+    });
+    if (!contact) throw createError('Kontak tidak ditemukan', 404);
     return contact;
   }
 
@@ -166,6 +197,12 @@ router.patch('/:id/ai', async (req: AuthRequest, res: Response, next: NextFuncti
     const disabled = !!req.body.disabled;
     const data = await contactService.setAiDisabled(req.user!.companyId, req.params.id, disabled);
     success(res, data, disabled ? 'AI tidak akan membalas nomor ini' : 'AI kembali membalas nomor ini');
+  } catch (err) { next(err); }
+});
+
+router.get('/:id/detail', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    success(res, await contactService.detail(req.user!, req.params.id));
   } catch (err) { next(err); }
 });
 

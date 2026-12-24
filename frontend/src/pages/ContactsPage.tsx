@@ -1,5 +1,6 @@
 import { CrmTabs } from './PipelinePage';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { contactService, leadSourceService, ContactProfile } from '../services/index';
 import { Avatar, Badge, Spinner, Input } from '../components/ui/index';
@@ -8,6 +9,7 @@ import { format } from 'date-fns';
 import { Search, Edit2, X, RefreshCw, ArrowLeft, ArrowRight, SlidersHorizontal, Download, ClipboardList } from 'lucide-react';
 import { useSocketStore } from '../store/socket.store';
 import { useAuthStore } from '../store/auth.store';
+import ContactDrawer from '../components/ContactDrawer';
 import ContactExportModal from '../components/ContactExportModal';
 import toast from 'react-hot-toast';
 import type { Contact } from '../types';
@@ -55,6 +57,11 @@ export default function ContactsPage() {
   const [leadFilter, setLeadFilter] = useState('');
   const { data: leadSources = [] } = useQuery({ queryKey: ['lead-sources'], queryFn: leadSourceService.list });
   const isAdmin = ['OWNER', 'ADMIN'].includes(useAuthStore(s => s.user?.role) ?? '');
+  // ?contact=<id>: panel detail bisa dibuka ulang atau dibagikan lewat link.
+  const [params, setParams] = useSearchParams();
+  const detailId = params.get('contact');
+  const openDetail = (id: string) => setParams({ contact: id });
+  const closeDetail = useCallback(() => setParams({}, { replace: true }), [setParams]);
   const [exporting, setExporting] = useState(false);
   const [editContact, setEditContact] = useState<Contact | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'done' | 'error'>('idle');
@@ -87,6 +94,7 @@ export default function ContactsPage() {
     mutationFn: ({ id, payload }: { id: string; payload: Partial<Contact> & { profile?: ContactProfile } }) => contactService.update(id, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['contacts'] });
+      qc.invalidateQueries({ queryKey: ['contact-detail'] });
       toast.success('Contact updated');
       setEditContact(null);
     },
@@ -198,12 +206,12 @@ export default function ContactsPage() {
                   </td>
                 </tr>
               ) : rows.map(contact => (
-                <tr key={contact.id} className="border-t border-gray-100 transition-colors hover:bg-gray-50">
+                <tr key={contact.id} onClick={() => openDetail(contact.id)} className="cursor-pointer border-t border-gray-100 transition-colors hover:bg-gray-50">
                   <td className="px-3 py-3">
                     <div className="flex items-center gap-3">
                       <Avatar name={contact.name} size="sm" />
                       <div className="min-w-0 max-w-[200px]">
-                        <span className="block truncate font-medium leading-tight text-gray-900" title={contact.name}>{contact.name}</span>
+                        <button onClick={e => { e.stopPropagation(); openDetail(contact.id); }} title={contact.name} className="block max-w-full truncate text-left font-medium leading-tight text-gray-900 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">{contact.name}</button>
                         {/* Untuk Instagram, kolom phone berisi ID akun, bukan nomor telepon. */}
                         {contact.phone && contact.sourceChannel !== 'INSTAGRAM' && <span className="block text-xs tabular-nums text-gray-500">{contact.phone}</span>}
                         {contact.email && <span className="block truncate text-xs text-gray-500">{contact.email}</span>}
@@ -229,7 +237,7 @@ export default function ContactsPage() {
                   <td className="px-3 py-3 text-center tabular-nums text-gray-700">{contact.totalMessages}</td>
                   <td className="px-3 py-3 text-right">
                     <button
-                      onClick={() => setEditContact(contact)}
+                      onClick={e => { e.stopPropagation(); setEditContact(contact); }}
                       aria-label={`Edit ${contact.name}`}
                       className="rounded-md p-2 text-gray-500 transition-colors hover:bg-primary/5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                     >
@@ -271,6 +279,8 @@ export default function ContactsPage() {
           </div>
         </div>
       </div>
+
+      {detailId && <ContactDrawer key={detailId} id={detailId} onClose={closeDetail} onEdit={setEditContact} />}
 
       {exporting && (
         <ContactExportModal
