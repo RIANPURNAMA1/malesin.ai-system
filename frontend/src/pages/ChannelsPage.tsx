@@ -14,7 +14,7 @@ import WhatsAppUnofficialConnectModal from '../components/WhatsAppUnofficialConn
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import TikTokConnectModal from '../components/TikTokConnectModal';
 import InstagramConnectModal from '../components/InstagramConnectModal';
-import CommentToDmModal from '../components/CommentToDmModal';
+import CommentReplyModal from '../components/CommentReplyModal';
 import MigrateChannelModal from '../components/MigrateChannelModal';
 import BrandLogo, { brandName } from '../components/BrandLogo';
 import AddChannelModal from '../components/AddChannelModal';
@@ -340,7 +340,7 @@ export default function ChannelsPage() {
                                 onClick={() => setCommentDmChannel(ch)}
                                 className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 transition hover:bg-gray-50"
                               >
-                                Komentar ke DM
+                                Balasan Komentar
                               </button>
                             )}
                             {ch.type === 'TIKTOK' && (
@@ -404,7 +404,7 @@ export default function ChannelsPage() {
       )}
       {showWhatsAppModal && <WhatsAppConnectModal onClose={() => setShowWhatsAppModal(false)} />}
       {showInstagramModal && <InstagramConnectModal onClose={() => setShowInstagramModal(false)} />}
-      {commentDmChannel && <CommentToDmModal channel={commentDmChannel} onClose={() => setCommentDmChannel(null)} />}
+      {commentDmChannel && <CommentReplyModal channel={commentDmChannel} onClose={() => setCommentDmChannel(null)} />}
       {migrateChannel && (
         <MigrateChannelModal
           source={migrateChannel}

@@ -9,6 +9,20 @@ export const messageService = {
     api.post<ApiResponse<Message>>(`/conversations/${conversationId}/messages`, payload).then(r => r.data.data),
 };
 
+export interface CommentTestResult {
+  result: 'none' | 'reply' | 'skipped' | 'needs_admin';
+  by?: 'rule' | 'ai';
+  ruleName?: string | null;
+  reason?: string | null;
+  dm?: string;
+  publicReply?: string;
+}
+export interface CommentLogItem {
+  id: string; at: string; username: string; text: string; permalink: string;
+  status: 'sent' | 'skipped' | 'needs_admin' | 'failed';
+  by: 'rule' | 'ai'; ruleName: string; reply: string; reason: string; via: string;
+}
+
 export const channelService = {
   list: () => api.get<ApiResponse<Channel[]>>('/channels').then(r => r.data.data),
   get: (id: string) => api.get<ApiResponse<Channel>>(`/channels/${id}`).then(r => r.data.data),
@@ -24,6 +38,10 @@ export const channelService = {
   /** Pindahkan chat/kontak/riwayat dari kanal WhatsApp lama ke WhatsApp Business. dryRun = hanya hitung. */
   migrateData: (sourceId: string, payload: { targetChannelId: string; copySettings?: boolean; deleteSource?: boolean; dryRun?: boolean }) =>
     api.post<ApiResponse<{ conversations: number; messages: number; contacts: number; broadcasts: number; merged: number; moved: number; dryRun: boolean; sourceDeleted: boolean }>>(`/channels/${sourceId}/migrate-data`, payload).then(r => r.data.data),
+  /** Balasan Komentar Instagram: coba pengaturan tanpa mengirim ke Instagram. */
+  testCommentReply: (id: string, payload: { config: unknown; text: string; postUrl?: string }) =>
+    api.post<ApiResponse<CommentTestResult>>(`/channels/${id}/comment-reply/test`, payload, { timeout: 90_000 }).then(r => r.data.data),
+  commentHistory: (id: string) => api.get<ApiResponse<CommentLogItem[]>>(`/channels/${id}/comment-reply/history`).then(r => r.data.data),
   zernioComplete: (payload: { accountId: string; username?: string; platform?: 'whatsapp' | 'instagram' }) =>
     api.post<ApiResponse<Channel>>('/channels/zernio/complete', payload).then(r => r.data.data),
 };

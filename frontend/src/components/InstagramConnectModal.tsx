@@ -38,7 +38,7 @@ export default function InstagramConnectModal({ onClose }: Props) {
           <ul className="text-xs text-gray-500 space-y-1.5 list-disc pl-4">
             <li>Akun harus <b>Instagram Business</b> atau <b>Creator</b> (bukan akun pribadi).</li>
             <li>DM Instagram masuk ke Inbox Malesin dan bisa dibalas AI Agent.</li>
-            <li>Setelah terhubung, atur <b>Komentar ke DM</b> dari kartu kanal: komentar berisi kata kunci (mis. "mau") otomatis dibalas lewat DM.</li>
+            <li>Setelah terhubung, atur <b>Balasan Komentar</b> dari kartu kanal: komentar berisi kata kunci (mis. "mau") otomatis dibalas lewat DM.</li>
           </ul>
         </div>
       </div>

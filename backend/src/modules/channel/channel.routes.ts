@@ -3,6 +3,9 @@ import { ChannelController } from './channel.controller';
 import { authenticate, authorize } from '../../middlewares/auth.middleware';
 import { Response, NextFunction } from 'express';
 import { migrateChannelData } from './channel-migration.service';
+import { commentHistory, testCommentReply } from './comment-dm';
+import prisma from '../../config/database';
+import { createError } from '../../middlewares/error.middleware';
 import { success } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
 
@@ -26,6 +29,25 @@ router.post('/:id/migrate-data', authorize('OWNER', 'ADMIN'), async (req: AuthRe
       dryRun: b.dryRun === true,
     });
     success(res, data, data.dryRun ? 'Pratinjau migrasi' : 'Data berhasil dipindahkan');
+  } catch (err) { next(err); }
+});
+
+// Balasan Komentar Instagram: coba pengaturan tanpa mengirim, dan riwayat balasan.
+router.post('/:id/comment-reply/test', authorize('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const text = String(req.body?.text ?? '').trim().slice(0, 1000);
+    if (!text) throw createError('Tulis contoh komentarnya dulu', 400);
+    const channel = await prisma.channel.findFirst({
+      where: { id: req.params.id, companyId: req.user!.companyId, type: 'INSTAGRAM' },
+      select: { id: true, companyId: true, metadata: true },
+    });
+    if (!channel) throw createError('Kanal tidak ditemukan', 404);
+    success(res, await testCommentReply(channel, req.body?.config, text, String(req.body?.postUrl ?? '').trim() || undefined));
+  } catch (err) { next(err); }
+});
+router.get('/:id/comment-reply/history', authorize('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    success(res, await commentHistory(req.user!.companyId, req.params.id));
   } catch (err) { next(err); }
 });
 
