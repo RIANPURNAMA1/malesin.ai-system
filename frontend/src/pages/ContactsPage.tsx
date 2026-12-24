@@ -5,8 +5,10 @@ import { contactService, leadSourceService } from '../services/index';
 import { Avatar, Badge, Spinner, Input } from '../components/ui/index';
 import { Button } from '../components/ui/Button';
 import { format } from 'date-fns';
-import { Search, Edit2, X, RefreshCw, ArrowLeft, ArrowRight, SlidersHorizontal } from 'lucide-react';
+import { Search, Edit2, X, RefreshCw, ArrowLeft, ArrowRight, SlidersHorizontal, Download } from 'lucide-react';
 import { useSocketStore } from '../store/socket.store';
+import { useAuthStore } from '../store/auth.store';
+import ContactExportModal from '../components/ContactExportModal';
 import toast from 'react-hot-toast';
 import type { Contact } from '../types';
 
@@ -47,6 +49,8 @@ export default function ContactsPage() {
   const [sourceFilter, setSourceFilter] = useState('');
   const [leadFilter, setLeadFilter] = useState('');
   const { data: leadSources = [] } = useQuery({ queryKey: ['lead-sources'], queryFn: leadSourceService.list });
+  const isAdmin = ['OWNER', 'ADMIN'].includes(useAuthStore(s => s.user?.role) ?? '');
+  const [exporting, setExporting] = useState(false);
   const [editContact, setEditContact] = useState<Contact | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'done' | 'error'>('idle');
   const [syncTotal, setSyncTotal] = useState(0);
@@ -148,6 +152,11 @@ export default function ContactsPage() {
               className={`${controlCls} w-full pl-9 pr-3 placeholder-gray-400`}
             />
           </div>
+          {isAdmin && (
+            <button onClick={() => setExporting(true)} className={`${controlCls} flex items-center gap-2 px-3 font-medium hover:bg-gray-50 sm:ml-auto`}>
+              <Download className="h-4 w-4 text-gray-500" />Download
+            </button>
+          )}
         </div>
 
         {/* Tabel */}
@@ -245,6 +254,18 @@ export default function ContactsPage() {
           </div>
         </div>
       </div>
+
+      {exporting && (
+        <ContactExportModal
+          filter={{ search: search || undefined, sourceChannel: sourceFilter || undefined, leadSourceId: leadFilter || undefined }}
+          filterLabel={[
+            sourceFilter && SOURCE_OPTIONS.find(o => o.value === sourceFilter)?.label,
+            leadFilter && (leadFilter === 'none' ? 'Tanpa sumber lead' : leadSources.find(s => s.id === leadFilter)?.name),
+            search && `pencarian "${search}"`,
+          ].filter(Boolean).join(', ')}
+          onClose={() => setExporting(false)}
+        />
+      )}
 
       {/* Modal edit */}
       {editContact && (

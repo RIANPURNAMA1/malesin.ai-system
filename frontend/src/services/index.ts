@@ -28,12 +28,19 @@ export const channelService = {
     api.post<ApiResponse<Channel>>('/channels/zernio/complete', payload).then(r => r.data.data),
 };
 
+export interface ContactFilter { search?: string; sourceChannel?: string; leadSourceId?: string }
+export interface ContactGroup { key: string; name: string; count: number }
+
 export const contactService = {
   list: (params: { search?: string; page?: number; limit?: number; sourceChannel?: string; leadSourceId?: string } = {}) =>
     api.get<PaginatedResponse<Contact>>('/contacts', { params }).then(r => r.data),
   get: (id: string) => api.get<ApiResponse<Contact>>(`/contacts/${id}`).then(r => r.data.data),
   update: (id: string, payload: Partial<Contact>) =>
     api.put<ApiResponse<Contact>>(`/contacts/${id}`, payload).then(r => r.data.data),
+  exportSummary: (filter: ContactFilter) =>
+    api.get<ApiResponse<Record<'channel' | 'lead', ContactGroup[]>>>('/contacts/export/summary', { params: filter }).then(r => r.data.data),
+  exportXlsx: (params: ContactFilter & { groupBy: 'channel' | 'lead'; keys: string }) =>
+    api.get<Blob>('/contacts/export', { params, responseType: 'blob' }).then(r => r.data),
   // Nomor tanpa AI (contact.metadata.aiDisabled)
   listAiExcluded: () => api.get<ApiResponse<Contact[]>>('/contacts/ai-excluded').then(r => r.data.data),
   /** Ketik nomor langsung; kontak dibuat bila nomor belum pernah chat. */

@@ -2,21 +2,17 @@ import { Router, Response, NextFunction } from 'express';
 import prisma from '../../config/database';
 import { success, paginate } from '../../utils/response';
 import { AuthRequest } from '../../types/express.d';
-import { authenticate } from '../../middlewares/auth.middleware';
+import { authenticate, authorize } from '../../middlewares/auth.middleware';
 import { createError } from '../../middlewares/error.middleware';
 import { Prisma } from '@prisma/client';
+import { contactWhere, exportContacts, exportSummary } from './contact-export';
 import { normalizePhone, isValidPhone } from '../broadcast/broadcast.policy';
 
 class ContactService {
   async findAll(companyId: string, query: { search?: string; page?: number; limit?: number; sourceChannel?: string; leadSourceId?: string }) {
     const { search, page = 1, limit = 20, sourceChannel, leadSourceId } = query;
     const skip = (page - 1) * limit;
-    const where: Prisma.ContactWhereInput = {
-      companyId,
-      ...(sourceChannel && { sourceChannel }),
-      ...(leadSourceId && { leadSourceId: leadSourceId === 'none' ? null : leadSourceId }),
-      ...(search && { OR: [{ name: { contains: search } }, { phone: { contains: search } }, { email: { contains: search } }] }),
-    };
+    const where = contactWhere(companyId, { search, sourceChannel, leadSourceId });
     const [contacts, total] = await Promise.all([
       prisma.contact.findMany({
         where, orderBy: { createdAt: 'desc' }, skip, take: limit,
@@ -116,6 +112,27 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       leadSourceId: req.query.leadSourceId as string | undefined,
     });
     paginate(res, contacts, total, page, limit);
+  } catch (err) { next(err); }
+});
+
+// Download data pelanggan hanya untuk Owner/Admin.
+const exportFilter = (q: AuthRequest['query']) => ({
+  search: q.search ? String(q.search) : undefined,
+  sourceChannel: q.sourceChannel ? String(q.sourceChannel) : undefined,
+  leadSourceId: q.leadSourceId ? String(q.leadSourceId) : undefined,
+});
+router.get('/export/summary', authorize('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    success(res, await exportSummary(req.user!.companyId, exportFilter(req.query)));
+  } catch (err) { next(err); }
+});
+router.get('/export', authorize('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const groupBy = req.query.groupBy === 'lead' ? 'lead' : 'channel';
+    const file = await exportContacts(req.user!.companyId, exportFilter(req.query), groupBy, String(req.query.keys ?? '').split(',').filter(Boolean));
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="kontak.xlsx"');
+    res.send(file);
   } catch (err) { next(err); }
 });
 
